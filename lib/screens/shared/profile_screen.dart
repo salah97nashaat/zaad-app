@@ -248,22 +248,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    s.t('language'),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 10),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'ar', label: Text('العربية')),
-                      ButtonSegment(value: 'tr', label: Text('Türkçe')),
-                      ButtonSegment(value: 'en', label: Text('English')),
-                    ],
-                    selected: {widget.controller.languageCode},
-                    onSelectionChanged: (set) =>
-                        widget.controller.setLanguage(set.first),
-                  ),
-                  const SizedBox(height: 16),
                   TextField(
                     controller: _nameCtrl,
                     decoration: InputDecoration(labelText: s.t('full_name')),
