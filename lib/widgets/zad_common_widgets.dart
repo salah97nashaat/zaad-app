@@ -243,3 +243,34 @@ String friendlyError(Object err, AppStrings s) {
   }
   return msg.replaceFirst('Exception: ', '');
 }
+
+Future<void> confirmAndLogout(
+  BuildContext context,
+  AppController controller,
+) async {
+  final s = AppStrings.of(context);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(s.t('logout')),
+      content: Text(s.t('logout_confirm')),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(s.t('cancel_btn')),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: ZadColors.danger,
+            minimumSize: const Size(110, 42),
+          ),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(s.t('logout')),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) {
+    await controller.logout();
+  }
+}

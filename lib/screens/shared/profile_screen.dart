@@ -3,6 +3,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/zad_models.dart';
 import '../../state/app_controller.dart';
+import '../../widgets/zad_common_widgets.dart';
 import '../beneficiary/proxy_verification_screen.dart';
 import 'campaigns_hub_screen.dart';
 import 'privacy_policy_screen.dart';
@@ -352,7 +353,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   leading: const Icon(Icons.logout_rounded,
                       color: ZadColors.textSecondary),
                   title: Text(s.t('logout')),
-                  onTap: widget.controller.logout,
+                  onTap: () => confirmAndLogout(context, widget.controller),
                 ),
                 const Divider(height: 1),
                 ListTile(

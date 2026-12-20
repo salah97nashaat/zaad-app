@@ -114,7 +114,7 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
               title: Text(s.t('verify_phone_title')),
               actions: [
                 IconButton(
-                  onPressed: widget.controller.logout,
+                  onPressed: () => confirmAndLogout(context, widget.controller),
                   icon: const Icon(Icons.logout_rounded),
                 ),
               ],

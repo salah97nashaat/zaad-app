@@ -1936,7 +1936,16 @@ class SupabaseZadRepository implements ZadRepository {
       TelegramNotifier.notify(
         event: 'new_restaurant',
         title: 'مطعم جديد بانتظار الاعتماد',
-        message: '🍽️ ${restaurantName ?? name}\n📍 $district',
+        message:
+            '🍽️ ${restaurantName ?? name}\n👤 ${name.trim()}\n📞 $normalizedPhone\n📍 $district\n🔑 كود التحقق: $verifyCode',
+      );
+    } else {
+      final roleAr = role == UserRole.proxy ? 'وسيط خير' : 'مستفيد';
+      TelegramNotifier.notify(
+        event: 'new_user',
+        title: 'حساب جديد ($roleAr)',
+        message:
+            '👤 ${name.trim()}\n📞 $normalizedPhone\n🏷️ الدور: $roleAr\n🔑 كود التحقق: $verifyCode',
       );
     }
 
@@ -1954,6 +1963,11 @@ class SupabaseZadRepository implements ZadRepository {
 
   @override
   Future<void> deleteAccount(String userId) async {
+    TelegramNotifier.notify(
+      event: 'account_deleted',
+      title: 'حذف حساب مستخدم',
+      message: '🗑️ قام المستخدم بحذف حسابه نهائياً ($userId)',
+    );
     await _db.rpc('delete_my_account');
     await _db.auth.signOut();
   }
@@ -2008,7 +2022,14 @@ class SupabaseZadRepository implements ZadRepository {
           .eq('id', userId)
           .select()
           .single();
-      return ZadUser.fromJson(data);
+      final updated = ZadUser.fromJson(data);
+      TelegramNotifier.notify(
+        event: 'phone_changed',
+        title: 'تعديل رقم هاتف مستخدم',
+        message:
+            '👤 ${updated.name}\n📞 الرقم الجديد: $normalized\n🔑 كود التحقق الجديد: $newCode',
+      );
+      return updated;
     } on PostgrestException catch (e) {
       if (e.code == '23505') throw ZadException('PHONE_ALREADY_EXISTS');
       throw ZadException(e.message);
@@ -2115,7 +2136,14 @@ class SupabaseZadRepository implements ZadRepository {
         })
         .select('*, restaurants(*)')
         .single();
-    return FoodListing.fromJson(row);
+    final created = FoodListing.fromJson(row);
+    TelegramNotifier.notify(
+      event: 'new_listing',
+      title: 'تم نشر وجبة / فائض جديد 🍽️',
+      message:
+          '🏪 ${created.restaurantName}\n🥘 ${created.title}\n📦 الكمية: ${created.quantity} (${created.unit})\n🏷️ النوع: ${created.type == ListingType.suspended ? "وجبة معلّقة" : "تبرع مجاني"}',
+    );
+    return created;
   }
 
   @override
@@ -2142,7 +2170,14 @@ class SupabaseZadRepository implements ZadRepository {
           .select('*, food_listings(*, restaurants(*))')
           .eq('id', claimId)
           .single();
-      return FoodClaim.fromJson(row);
+      final claim = FoodClaim.fromJson(row);
+      TelegramNotifier.notify(
+        event: 'new_claim',
+        title: 'حجز وجبة جديد (#${claim.claimCode})',
+        message:
+            '🏪 ${claim.restaurantName}\n🥘 ${claim.listingTitle}\n📦 الكمية: ${claim.qtyClaimed} (${claim.unit})',
+      );
+      return claim;
     } on PostgrestException catch (e) {
       throw ZadException(e.message);
     }
@@ -2151,6 +2186,11 @@ class SupabaseZadRepository implements ZadRepository {
   @override
   Future<void> cancelClaim(String claimId) async {
     await _db.rpc('cancel_claim', params: {'p_claim_id': claimId});
+    TelegramNotifier.notify(
+      event: 'claim_cancelled',
+      title: 'إلغاء حجز وجبة',
+      message: '↩️ تم إلغاء الحجز وإعادة الكمية للرصيد المتاح.',
+    );
   }
 
   @override
@@ -2332,7 +2372,14 @@ class SupabaseZadRepository implements ZadRepository {
         })
         .select()
         .single();
-    return CharityCampaign.fromJson(row);
+    final created = CharityCampaign.fromJson(row);
+    TelegramNotifier.notify(
+      event: 'new_campaign',
+      title: 'حملة خير جديدة (${created.caseCode})',
+      message:
+          '💚 ${created.title}\n🎯 الهدف: ${created.targetAmount.toStringAsFixed(0)} ${created.currency}',
+    );
+    return created;
   }
 
   @override
@@ -2467,13 +2514,20 @@ class SupabaseZadRepository implements ZadRepository {
         'verify_qr_claim',
         params: {'p_token_or_pin': tokenOrPin.trim()},
       ) as Map<String, dynamic>;
-      return VerifiedClaimReceipt(
+      final receipt = VerifiedClaimReceipt(
         claimCode: res['claim_code'] as String,
         listingTitle: res['listing_title'] as String,
         qtyClaimed: res['qty_claimed'] as int,
         unit: (res['unit'] ?? 'portion') as String,
         verifiedAt: DateTime.now(),
       );
+      TelegramNotifier.notify(
+        event: 'pickup_completed',
+        title: 'تم تسليم طلب بنجاح (#${receipt.claimCode}) ✅',
+        message:
+            '🥘 ${receipt.listingTitle}\n📦 الكمية المسلمة: ${receipt.qtyClaimed} (${receipt.unit})',
+      );
+      return receipt;
     } on PostgrestException catch (e) {
       throw ZadException(e.message);
     }
@@ -2540,27 +2594,64 @@ class SupabaseZadRepository implements ZadRepository {
 
   @override
   Future<void> setRestaurantActive(String restaurantId, bool isActive) async {
-    await _db
+    final row = await _db
         .from('restaurants')
-        .update({'is_active': isActive}).eq('id', restaurantId);
+        .update({'is_active': isActive})
+        .eq('id', restaurantId)
+        .select('user_id, name')
+        .single();
+    final ownerId = row['user_id'] as String?;
+    final restName = (row['name'] ?? '') as String;
+    if (ownerId != null && isActive) {
+      await _db.from('profiles').update({
+        'is_verified': true,
+        'phone_verified': true,
+      }).eq('id', ownerId);
+    }
+    TelegramNotifier.notify(
+      event: 'restaurant_status',
+      title: isActive ? 'تم اعتماد وتوثيق مطعم ✅' : 'تم إيقاف مطعم ⏸️',
+      message: '🍽️ $restName',
+    );
   }
 
   @override
   Future<void> verifyProxyUser(
       String userId, bool verified, int newQuota) async {
-    await _db.from('profiles').update({
-      'is_verified': verified,
-      'weekly_quota': newQuota,
-      'proxy_application_pending': false,
-    }).eq('id', userId);
+    final row = await _db
+        .from('profiles')
+        .update({
+          'is_verified': verified,
+          if (verified) 'phone_verified': true,
+          'weekly_quota': newQuota,
+          'proxy_application_pending': false,
+        })
+        .eq('id', userId)
+        .select('name, phone')
+        .single();
+    TelegramNotifier.notify(
+      event: 'proxy_verified',
+      title: verified ? 'تم توثيق وسيط خير ✅' : 'تم إلغاء توثيق وسيط ⏸️',
+      message: '🤝 ${row['name']} (${row['phone']}) — الحصة: $newQuota/أسبوع',
+    );
   }
 
   @override
   Future<void> setUserVerified(String userId, bool verified) async {
-    await _db.from('profiles').update({
-      'is_verified': verified,
-      if (verified) 'phone_verified': true,
-    }).eq('id', userId);
+    final row = await _db
+        .from('profiles')
+        .update({
+          'is_verified': verified,
+          if (verified) 'phone_verified': true,
+        })
+        .eq('id', userId)
+        .select('name, phone')
+        .single();
+    TelegramNotifier.notify(
+      event: 'user_verified',
+      title: verified ? 'تم توثيق وتفعيل حساب ✅' : 'تم إلغاء توثيق حساب ⏸️',
+      message: '👤 ${row['name']} (${row['phone']})',
+    );
   }
 
   @override

@@ -110,7 +110,7 @@ class _RestaurantProfileScreenState extends State<RestaurantProfileScreen> {
         title: Text(s.t('nav_restaurant')),
         actions: [
           IconButton(
-            onPressed: widget.controller.logout,
+            onPressed: () => confirmAndLogout(context, widget.controller),
             icon: const Icon(Icons.logout_rounded),
           ),
         ],

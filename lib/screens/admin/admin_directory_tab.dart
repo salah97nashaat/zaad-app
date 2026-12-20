@@ -96,7 +96,9 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
 
     final fmt = DateFormat('dd/MM/yyyy');
 
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: widget.controller.refreshAll,
+      child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         SingleChildScrollView(
@@ -343,13 +345,18 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
             final listCount = widget.controller.listings
                 .where((l) => l.restaurantId == r.id)
                 .length;
+            final ownerMatches = widget.controller.allUsers
+                .where((u) => u.id == r.userId)
+                .toList();
+            final owner = ownerMatches.isEmpty ? null : ownerMatches.first;
             return Card(
               margin: const EdgeInsets.only(bottom: 10),
               child: ListTile(
-                title: Text(r.name,
+                title: Text('${r.name}${r.isActive ? ' ✓' : ''}',
                     style: const TextStyle(fontWeight: FontWeight.w800)),
                 subtitle: Text(
                   '📍 ${r.district} — ${r.address}\n'
+                  '${owner != null ? '📞 ${owner.phone}${!owner.phoneVerified ? ' • ⏳ الكود: ${owner.phoneVerificationCode}' : ''}\n' : ''}'
                   'الإعلانات: $listCount • الوجبات المُنقذة: ${r.totalMealsDonated}',
                   style: const TextStyle(fontSize: 12),
                 ),
@@ -367,6 +374,7 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
             );
           }),
       ],
+    ),
     );
   }
 

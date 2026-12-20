@@ -201,7 +201,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     ),
                   ),
                   IconButton(
-                    onPressed: widget.controller.logout,
+                    tooltip: 'تحديث',
+                    onPressed: () => widget.controller.refreshAll(),
+                    icon: const Icon(Icons.refresh_rounded),
+                  ),
+                  IconButton(
+                    onPressed: () =>
+                        confirmAndLogout(context, widget.controller),
                     icon: const Icon(Icons.logout_rounded),
                   ),
                 ],
