@@ -258,20 +258,28 @@ class _RestaurantProfileScreenState extends State<RestaurantProfileScreen> {
             child: Text(s.t('save_changes')),
           ),
           const SizedBox(height: 14),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'ar', label: Text('العربية')),
-              ButtonSegment(value: 'tr', label: Text('Türkçe')),
-              ButtonSegment(value: 'en', label: Text('English')),
-            ],
-            selected: {widget.controller.languageCode},
-            onSelectionChanged: (set) =>
-                widget.controller.setLanguage(set.first),
-          ),
-          const SizedBox(height: 14),
           Card(
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(Icons.chat_rounded,
+                      color: Color(0xFF1D9E53)),
+                  title: Text(
+                    s.t('contact_whatsapp'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    '+${widget.controller.ibanConfig.adminWhatsapp.replaceAll(RegExp(r'[^0-9]'), '')}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: ZadColors.textSecondary,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.open_in_new_rounded,
+                      size: 18, color: Color(0xFF1D9E53)),
+                  onTap: () => openAdminWhatsApp(context, widget.controller),
+                ),
+                const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.privacy_tip_outlined,
                       color: ZadColors.primary),

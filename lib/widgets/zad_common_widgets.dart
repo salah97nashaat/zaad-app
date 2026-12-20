@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../core/config/app_config.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../models/zad_models.dart';
@@ -272,6 +274,28 @@ Future<void> confirmAndLogout(
   );
   if (ok == true) {
     await controller.logout();
+  }
+}
+
+Future<void> openAdminWhatsApp(
+  BuildContext context,
+  AppController controller,
+) async {
+  final raw = controller.ibanConfig.adminWhatsapp
+      .replaceAll(RegExp(r'[^0-9]'), '');
+  final adminWa = raw.isEmpty ? AppConfig.defaultAdminWhatsapp : raw;
+  final user = controller.currentUser;
+  final intro = user != null
+      ? 'السلام عليكم إدارة تطبيق زاد 🌿\nالاسم: ${user.name}\nالرقم: ${user.phone}\n'
+      : 'السلام عليكم إدارة تطبيق زاد 🌿\n';
+  final uri = Uri.parse(
+    'https://wa.me/$adminWa?text=${Uri.encodeComponent(intro)}',
+  );
+  final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!launched && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('WhatsApp: +$adminWa')),
+    );
   }
 }
 
