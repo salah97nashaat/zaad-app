@@ -97,6 +97,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     );
 
     final mapAndQuota = <Widget>[
+      if (user != null) NotificationsBellButton(controller: widget.controller),
       IconButton(
         tooltip: s.t('nav_map'),
         icon: const Icon(Icons.map_outlined, color: ZadColors.primary),

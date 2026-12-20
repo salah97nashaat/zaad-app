@@ -274,3 +274,126 @@ Future<void> confirmAndLogout(
     await controller.logout();
   }
 }
+
+/// Reusable live notification bell button with unread badge & sheet for all roles.
+class NotificationsBellButton extends StatelessWidget {
+  final AppController controller;
+  const NotificationsBellButton({super.key, required this.controller});
+
+  void _openSheet(BuildContext context) {
+    final s = AppStrings.of(context);
+    controller.refreshAll();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.65,
+          maxChildSize: 0.9,
+          builder: (_, scrollCtrl) => AnimatedBuilder(
+            animation: controller,
+            builder: (_, _) {
+              final notifs = controller.notifications;
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.notifications_active_rounded,
+                            color: ZadColors.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            s.t('notifications'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 17,
+                            ),
+                          ),
+                        ),
+                        if (controller.unreadNotificationsCount > 0)
+                          TextButton(
+                            onPressed: controller.markAllNotificationsRead,
+                            child: Text(s.t('mark_all_read')),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: notifs.isEmpty
+                        ? Center(
+                            child: Text(
+                              s.t('no_notifications'),
+                              style: const TextStyle(
+                                  color: ZadColors.textSecondary),
+                            ),
+                          )
+                        : ListView.separated(
+                            controller: scrollCtrl,
+                            padding: const EdgeInsets.all(14),
+                            itemCount: notifs.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (_, i) {
+                              final n = notifs[i];
+                              return Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: n.isRead
+                                      ? ZadColors.surface
+                                      : ZadColors.primaryLight,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: ZadColors.border),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      n.title,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      n.body,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: ZadColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unread = controller.unreadNotificationsCount;
+    return IconButton(
+      onPressed: () => _openSheet(context),
+      icon: Badge(
+        isLabelVisible: unread > 0,
+        label: Text('$unread'),
+        child: const Icon(
+          Icons.notifications_active_outlined,
+          color: ZadColors.primary,
+        ),
+      ),
+    );
+  }
+}

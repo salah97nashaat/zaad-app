@@ -508,6 +508,49 @@ BEGIN
 END;
 $$;
 
+-- 3.7 In-App Bell Notification Helpers (SECURITY DEFINER so admins/donors can notify users)
+CREATE OR REPLACE FUNCTION public.push_notification(
+  p_user_id UUID,
+  p_title TEXT,
+  p_body TEXT,
+  p_type TEXT DEFAULT 'info'
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED'; END IF;
+  INSERT INTO public.notifications (user_id, title, body, type)
+  VALUES (p_user_id, p_title, p_body, COALESCE(p_type, 'info'));
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.broadcast_notification(
+  p_roles TEXT[],
+  p_title TEXT,
+  p_body TEXT,
+  p_type TEXT DEFAULT 'info'
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED'; END IF;
+  INSERT INTO public.notifications (user_id, title, body, type)
+  SELECT id, p_title, p_body, COALESCE(p_type, 'info')
+  FROM public.profiles
+  WHERE role::TEXT = ANY(p_roles)
+    AND is_banned = FALSE;
+END;
+$$;
+
+-- Enable Supabase Realtime on notifications table for live bell alerts
+DO $$ BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.notifications;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
 -- ============================================================================
 -- 4. ROW LEVEL SECURITY (RLS) — Privacy & Zero-Trust Protection
 -- ============================================================================
@@ -723,6 +766,8 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authenticated;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.user_has_claim_on_listing(UUID) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.donor_owns_listing(UUID) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.push_notification(UUID, TEXT, TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.broadcast_notification(TEXT[], TEXT, TEXT, TEXT) TO authenticated;
 
 -- Force Supabase PostgREST API to reload schema cache immediately
 NOTIFY pgrst, 'reload schema';

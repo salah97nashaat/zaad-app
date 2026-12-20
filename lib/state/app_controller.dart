@@ -77,6 +77,24 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  void _bindLiveNotifications() {
+    final u = currentUser;
+    if (u == null) {
+      repo.unsubscribeNotifications();
+      return;
+    }
+    repo.subscribeNotifications(u.id, (n) {
+      if (notifications.any((e) => e.id == n.id)) return;
+      notifications = [n, ...notifications];
+      RealtimeNotificationService.showLiveAlert(
+        title: n.title,
+        body: n.body,
+        isAdminAlert: u.role == UserRole.admin,
+      );
+      notifyListeners();
+    });
+  }
+
   Future<void> bootstrap() async {
     await _safe(() => RealtimeNotificationService.init(), null);
     await _safe(() => repo.init(), null);
@@ -90,6 +108,7 @@ class AppController extends ChangeNotifier {
       if (currentUser != null) {
         languageCode = currentUser!.language;
         await refreshAll();
+        _bindLiveNotifications();
       }
     } catch (_) {
       currentUser = null;
@@ -168,6 +187,7 @@ class AppController extends ChangeNotifier {
       isGuest = false;
       currentUser = await repo.login(email: email, password: password);
       await refreshAll();
+      _bindLiveNotifications();
     } finally {
       busy = false;
       notifyListeners();
@@ -203,6 +223,7 @@ class AppController extends ChangeNotifier {
         restaurantLng: restaurantLng,
       );
       await refreshAll();
+      _bindLiveNotifications();
     } finally {
       busy = false;
       notifyListeners();
@@ -214,10 +235,12 @@ class AppController extends ChangeNotifier {
     currentUser = await repo.switchDemoRole(role);
     onboardingDone = true;
     await refreshAll();
+    _bindLiveNotifications();
     notifyListeners();
   }
 
   Future<void> logout() async {
+    repo.unsubscribeNotifications();
     await repo.logout();
     isGuest = false;
     currentUser = null;
@@ -229,6 +252,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> deleteMyAccount() async {
     if (currentUser == null) return;
+    repo.unsubscribeNotifications();
     await repo.deleteAccount(currentUser!.id);
     isGuest = false;
     currentUser = null;

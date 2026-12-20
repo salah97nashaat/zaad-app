@@ -161,6 +161,11 @@ abstract class ZadRepository {
 
   Future<List<ZadNotification>> getNotifications(String userId);
   Future<void> markNotificationsRead(String userId);
+  void subscribeNotifications(
+    String userId,
+    void Function(ZadNotification n) onNew,
+  );
+  void unsubscribeNotifications();
 
   Future<void> submitReport(ZadReport report);
   Future<List<ZadReport>> getReports();
@@ -1071,16 +1076,20 @@ class LocalDemoZadRepository implements ZadRepository {
   Future<ZadUser> submitProxyVerification(String userId, String note) async {
     final idx = _users.indexWhere((u) => u.id == userId);
     final updated = _users[idx].copyWith(
-      role: UserRole.proxy,
       proxyApplicationNote: note.trim(),
       proxyApplicationPending: true,
     );
     _users[idx] = updated;
+    _notifyAdmins(
+      'طلب ترقية لوسيط خير 🤝',
+      '${updated.name} (${updated.phone}) طلب ترقية حسابه إلى وسيط خير:\n$note',
+      'proxy_request',
+    );
     await _persist();
     TelegramNotifier.notify(
       event: 'proxy_request',
-      title: 'طلب توثيق وسيط خير جديد',
-      message: '🤝 ${updated.name}\n📝 $note',
+      title: 'طلب ترقية لوسيط خير جديد',
+      message: '🤝 ${updated.name} (${updated.phone})\n📝 $note',
     );
     return updated;
   }
@@ -1716,6 +1725,15 @@ class LocalDemoZadRepository implements ZadRepository {
   }
 
   @override
+  void subscribeNotifications(
+    String userId,
+    void Function(ZadNotification n) onNew,
+  ) {}
+
+  @override
+  void unsubscribeNotifications() {}
+
+  @override
   Future<void> submitReport(ZadReport report) async {
     _reports.insert(0, report);
     await _persist();
@@ -1772,7 +1790,8 @@ class LocalDemoZadRepository implements ZadRepository {
     final idx = _users.indexWhere((u) => u.id == userId);
     if (idx != -1) {
       _users[idx] = _users[idx].copyWith(
-        isVerified: verified,
+        role: verified ? UserRole.proxy : UserRole.beneficiary,
+        isVerified: verified ? true : _users[idx].isVerified,
         phoneVerified: verified ? true : _users[idx].phoneVerified,
         weeklyQuota: newQuota,
         proxyApplicationPending: false,
@@ -1780,8 +1799,8 @@ class LocalDemoZadRepository implements ZadRepository {
       if (verified) {
         _pushNotif(
           userId: userId,
-          title: 'تم توثيق حسابك كوسيط خير ✓',
-          body: 'رصيدك الآن 10 حجوزات يومياً (70 أسبوعياً).',
+          title: 'تمت ترقية وتوثيق حسابك كوسيط خير ✓',
+          body: 'رصيدك الآن $newQuota حصة أسبوعياً.',
           type: 'verified',
         );
       }
@@ -1912,6 +1931,80 @@ class LocalDemoZadRepository implements ZadRepository {
 /// Live Zero-Cost Serverless Supabase Repository
 class SupabaseZadRepository implements ZadRepository {
   SupabaseClient get _db => Supabase.instance.client;
+  RealtimeChannel? _notifChannel;
+
+  Future<void> _pushUserNotif(
+    String userId,
+    String title,
+    String body, [
+    String type = 'info',
+  ]) async {
+    try {
+      await _db.rpc('push_notification', params: {
+        'p_user_id': userId,
+        'p_title': title,
+        'p_body': body,
+        'p_type': type,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _broadcastNotif(
+    List<String> roles,
+    String title,
+    String body, [
+    String type = 'info',
+  ]) async {
+    try {
+      await _db.rpc('broadcast_notification', params: {
+        'p_roles': roles,
+        'p_title': title,
+        'p_body': body,
+        'p_type': type,
+      });
+    } catch (_) {}
+  }
+
+  @override
+  void subscribeNotifications(
+    String userId,
+    void Function(ZadNotification n) onNew,
+  ) {
+    unsubscribeNotifications();
+    try {
+      _notifChannel = _db
+          .channel('zad_notifs_$userId')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'notifications',
+            filter: PostgresChangeFilter(
+              type: PostgresChangeFilterType.eq,
+              column: 'user_id',
+              value: userId,
+            ),
+            callback: (payload) {
+              try {
+                final rec = payload.newRecord;
+                if (rec.isNotEmpty) {
+                  onNew(ZadNotification.fromJson(rec));
+                }
+              } catch (_) {}
+            },
+          )
+          .subscribe();
+    } catch (_) {}
+  }
+
+  @override
+  void unsubscribeNotifications() {
+    if (_notifChannel != null) {
+      try {
+        _db.removeChannel(_notifChannel!);
+      } catch (_) {}
+      _notifChannel = null;
+    }
+  }
 
   @override
   bool get isDemoMode => false;
@@ -2038,6 +2131,12 @@ class SupabaseZadRepository implements ZadRepository {
         message:
             '🍽️ ${restaurantName ?? name}\n👤 ${name.trim()}\n📞 $normalizedPhone\n📍 $district\n🔑 كود التحقق: $verifyCode',
       );
+      _broadcastNotif(
+        ['admin'],
+        'مطعم جديد بانتظار الاعتماد 🍽️',
+        '${restaurantName ?? name} ($normalizedPhone) — الكود: $verifyCode',
+        'new_restaurant',
+      );
     } else {
       final roleAr = role == UserRole.proxy ? 'وسيط خير' : 'مستفيد';
       TelegramNotifier.notify(
@@ -2045,6 +2144,12 @@ class SupabaseZadRepository implements ZadRepository {
         title: 'حساب جديد ($roleAr)',
         message:
             '👤 ${name.trim()}\n📞 $normalizedPhone\n🏷️ الدور: $roleAr\n🔑 كود التحقق: $verifyCode',
+      );
+      _broadcastNotif(
+        ['admin'],
+        'حساب جديد ($roleAr) 👤',
+        '${name.trim()} ($normalizedPhone) — الكود: $verifyCode',
+        'new_user',
       );
     }
 
@@ -2147,19 +2252,25 @@ class SupabaseZadRepository implements ZadRepository {
     final data = await _db
         .from('profiles')
         .update({
-          'role': 'proxy',
           'proxy_application_note': note.trim(),
           'proxy_application_pending': true,
         })
         .eq('id', userId)
         .select()
         .single();
+    final u = ZadUser.fromJson(data);
     TelegramNotifier.notify(
       event: 'proxy_request',
-      title: 'طلب توثيق وسيط خير جديد',
-      message: '📝 $note',
+      title: 'طلب ترقية لوسيط خير جديد',
+      message: '🤝 ${u.name} (${u.phone})\n📝 $note',
     );
-    return ZadUser.fromJson(data);
+    _broadcastNotif(
+      ['admin'],
+      'طلب ترقية لوسيط خير 🤝',
+      '${u.name} (${u.phone}) طلب ترقية حسابه: $note',
+      'proxy_request',
+    );
+    return u;
   }
 
   @override
@@ -2242,6 +2353,12 @@ class SupabaseZadRepository implements ZadRepository {
       message:
           '🏪 ${created.restaurantName}\n🥘 ${created.title}\n📦 الكمية: ${created.quantity} (${created.unit})\n🏷️ النوع: ${created.type == ListingType.suspended ? "وجبة معلّقة" : "تبرع مجاني"}',
     );
+    _broadcastNotif(
+      ['beneficiary', 'proxy', 'admin'],
+      'وجبة جديدة متاحة الآن 🍽️',
+      '${created.restaurantName} نشر: ${created.title} (${created.quantity})',
+      'new_listing',
+    );
     return created;
   }
 
@@ -2275,6 +2392,18 @@ class SupabaseZadRepository implements ZadRepository {
         title: 'حجز وجبة جديد (#${claim.claimCode})',
         message:
             '🏪 ${claim.restaurantName}\n🥘 ${claim.listingTitle}\n📦 الكمية: ${claim.qtyClaimed} (${claim.unit})',
+      );
+      _pushUserNotif(
+        userId,
+        'تذكرتك جاهزة (#${claim.claimCode}) 🎫',
+        'تم حجز ${claim.qtyClaimed} من ${claim.listingTitle} لدى ${claim.restaurantName}.',
+        'claim_created',
+      );
+      _broadcastNotif(
+        ['admin'],
+        'حجز وجبة جديد (#${claim.claimCode})',
+        '${claim.restaurantName} — ${claim.listingTitle} (${claim.qtyClaimed})',
+        'admin_claim',
       );
       return claim;
     } on PostgrestException catch (e) {
@@ -2478,6 +2607,12 @@ class SupabaseZadRepository implements ZadRepository {
       message:
           '💚 ${created.title}\n🎯 الهدف: ${created.targetAmount.toStringAsFixed(0)} ${created.currency}',
     );
+    _broadcastNotif(
+      ['beneficiary', 'proxy', 'donor'],
+      'حملة خير جديدة (${created.caseCode}) 💚',
+      '${created.title} — الهدف: ${created.targetAmount.toStringAsFixed(0)} ${created.currency}',
+      'new_campaign',
+    );
     return created;
   }
 
@@ -2557,6 +2692,12 @@ class SupabaseZadRepository implements ZadRepository {
         .select()
         .single();
     final cc = CampaignContribution.fromJson(ccRow);
+    _pushUserNotif(
+      cc.donorUserId,
+      'تم تأكيد مساهمتك (${cc.campaignCaseCode}) 💚',
+      'جزاك الله خيراً! تم اعتماد مساهمتك في «${cc.campaignTitle}».',
+      'campaign_confirmed',
+    );
 
     final cmpRow = await _db
         .from('charity_campaigns')
@@ -2664,6 +2805,12 @@ class SupabaseZadRepository implements ZadRepository {
       title: 'بلاغ جديد في زاد',
       message: '⚠️ ${report.reason}\n${report.details}',
     );
+    _broadcastNotif(
+      ['admin'],
+      'بلاغ جديد ⚠️',
+      '${report.reason}: ${report.details}',
+      'new_report',
+    );
   }
 
   @override
@@ -2706,6 +2853,12 @@ class SupabaseZadRepository implements ZadRepository {
         'is_verified': true,
         'phone_verified': true,
       }).eq('id', ownerId);
+      _pushUserNotif(
+        ownerId,
+        'تم اعتماد وتوثيق مطعمك ✓',
+        'أصبح $restName مطعماً معتمداً ويمكنك نشر الوجبات الآن.',
+        'verified',
+      );
     }
     TelegramNotifier.notify(
       event: 'restaurant_status',
@@ -2720,7 +2873,8 @@ class SupabaseZadRepository implements ZadRepository {
     final row = await _db
         .from('profiles')
         .update({
-          'is_verified': verified,
+          'role': verified ? 'proxy' : 'beneficiary',
+          if (verified) 'is_verified': true,
           if (verified) 'phone_verified': true,
           'weekly_quota': newQuota,
           'proxy_application_pending': false,
@@ -2728,9 +2882,19 @@ class SupabaseZadRepository implements ZadRepository {
         .eq('id', userId)
         .select('name, phone')
         .single();
+    _pushUserNotif(
+      userId,
+      verified
+          ? 'تمت ترقية حسابك إلى وسيط خير ✓'
+          : 'تحديث بخصوص طلب وسيط الخير',
+      verified
+          ? 'مبارك! أصبح حسابك وسيط خير موثّق برصيد $newQuota حصة أسبوعياً.'
+          : 'لم يتم اعتماد طلب الترقية حالياً، ويمكنك الاستمرار بحسابك كمستفيد.',
+      'verified',
+    );
     TelegramNotifier.notify(
       event: 'proxy_verified',
-      title: verified ? 'تم توثيق وسيط خير ✅' : 'تم إلغاء توثيق وسيط ⏸️',
+      title: verified ? 'تم ترقية وتوثيق وسيط خير ✅' : 'تم رفض/إيقاف وسيط ⏸️',
       message: '🤝 ${row['name']} (${row['phone']}) — الحصة: $newQuota/أسبوع',
     );
   }
@@ -2746,6 +2910,14 @@ class SupabaseZadRepository implements ZadRepository {
         .eq('id', userId)
         .select('name, phone')
         .single();
+    if (verified) {
+      _pushUserNotif(
+        userId,
+        'تم تأكيد رقمك وتوثيق حسابك ✓',
+        'أصبح حسابك موثّقاً ويمكنك حجز الوجبات الآن.',
+        'verified',
+      );
+    }
     TelegramNotifier.notify(
       event: 'user_verified',
       title: verified ? 'تم توثيق وتفعيل حساب ✅' : 'تم إلغاء توثيق حساب ⏸️',
@@ -2762,6 +2934,12 @@ class SupabaseZadRepository implements ZadRepository {
         .eq('id', userId)
         .select('name, phone')
         .single();
+    _pushUserNotif(
+      userId,
+      'تم تحديث رصيدك الأسبوعي 📊',
+      'أصبح الحد الأسبوعي لحسابك الآن $safe حصة.',
+      'quota',
+    );
     TelegramNotifier.notify(
       event: 'quota_updated',
       title: 'تم تعديل الحد الأسبوعي لحساب',
@@ -2817,6 +2995,14 @@ class SupabaseZadRepository implements ZadRepository {
         'p_auto_complete': autoComplete,
       });
       final code = (res is Map ? res['claim_code'] : '') ?? '';
+      _pushUserNotif(
+        targetUserId,
+        autoComplete
+            ? 'تم تسليم وجبة لحسابك (#$code) ✅'
+            : 'تم حجز وجبة لحسابك (#$code) 🎫',
+        'قامت الإدارة بتنفيذ الطلب لحسابك (الكمية: $qty).',
+        'admin_claim',
+      );
       TelegramNotifier.notify(
         event: 'admin_claim_for_user',
         title: autoComplete

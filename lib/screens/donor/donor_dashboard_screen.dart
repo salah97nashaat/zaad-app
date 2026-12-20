@@ -71,6 +71,7 @@ class DonorDashboardScreen extends StatelessWidget {
     );
 
     final donorActions = <Widget>[
+      NotificationsBellButton(controller: controller),
       IconButton(
         onPressed: () => Navigator.push(
           context,

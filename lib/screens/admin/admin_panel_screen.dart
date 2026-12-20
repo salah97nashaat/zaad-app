@@ -6,7 +6,6 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/zad_models.dart';
 import '../../services/pdf_report_service.dart';
-import '../../services/telegram_notifier.dart';
 import '../../state/app_controller.dart';
 import '../../widgets/zad_common_widgets.dart';
 import 'admin_campaigns_tab.dart';
@@ -22,11 +21,8 @@ class AdminPanelScreen extends StatefulWidget {
 }
 
 class _AdminPanelScreenState extends State<AdminPanelScreen> {
-  final _tgTokenCtrl = TextEditingController();
-  final _tgChatCtrl = TextEditingController();
   final _adminWaCtrl = TextEditingController();
 
-  bool _testingTg = false;
   String _auditSearch = '';
   String _auditStatusFilter = 'all';
   String _auditRoleFilter = 'all';
@@ -38,18 +34,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   }
 
   Future<void> _loadConfigs() async {
-    final tg = await TelegramNotifier.loadConfig();
     final iban = widget.controller.ibanConfig;
     if (!mounted) return;
-    _tgTokenCtrl.text = tg.token;
-    _tgChatCtrl.text = tg.chatId;
     _adminWaCtrl.text = iban.adminWhatsapp;
   }
 
   @override
   void dispose() {
-    _tgTokenCtrl.dispose();
-    _tgChatCtrl.dispose();
     _adminWaCtrl.dispose();
     super.dispose();
   }
@@ -175,6 +166,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final openReports = widget.controller.reports
         .where((r) => r.status == ReportStatus.open)
         .length;
+    final pendingProxyRequests = widget.controller.allUsers
+        .where((u) => u.proxyApplicationPending)
+        .toList();
     final unreadAdminAlerts = widget.controller.unreadNotificationsCount;
 
     final auditClaims = _filteredAuditClaims();
@@ -316,78 +310,124 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(Icons.send_rounded,
-                                      color: ZadColors.info),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    s.t('telegram_settings'),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 16,
+                      if (pendingProxyRequests.isNotEmpty) ...[
+                        Card(
+                          color: ZadColors.accentLight,
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(
+                                        Icons.volunteer_activism_rounded,
+                                        color: ZadColors.accent),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'طلبات الترقية لوسيط خير (${pendingProxyRequests.length})',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                ...pendingProxyRequests.map(
+                                  (u) => Container(
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '🤝 ${u.name}  •  📞 ${u.phone}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13.5,
+                                          ),
+                                        ),
+                                        if ((u.proxyApplicationNote ?? '')
+                                            .isNotEmpty) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '📝 ${u.proxyApplicationNote!}',
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              color: ZadColors.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.end,
+                                          children: [
+                                            FilledButton.icon(
+                                              style: FilledButton.styleFrom(
+                                                backgroundColor:
+                                                    ZadColors.success,
+                                                minimumSize:
+                                                    const Size(120, 36),
+                                              ),
+                                              onPressed: () async {
+                                                await widget.controller
+                                                    .verifyProxy(
+                                                        u.id, true, 70);
+                                                if (context.mounted) {
+                                                  ScaffoldMessenger.of(context)
+                                                      .showSnackBar(
+                                                    SnackBar(
+                                                      content: Text(
+                                                          'تمت ترقية ${u.name} إلى وسيط خير (70/أسبوع) ✓'),
+                                                      backgroundColor:
+                                                          ZadColors.success,
+                                                    ),
+                                                  );
+                                                }
+                                              },
+                                              icon: const Icon(
+                                                  Icons.check_rounded,
+                                                  size: 16),
+                                              label: const Text(
+                                                'قبول وترقية لوسيط ✓',
+                                                style: TextStyle(fontSize: 12),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            OutlinedButton(
+                                              style: OutlinedButton.styleFrom(
+                                                minimumSize: const Size(70, 36),
+                                                foregroundColor:
+                                                    ZadColors.danger,
+                                                side: const BorderSide(
+                                                    color: ZadColors.danger),
+                                              ),
+                                              onPressed: () => widget.controller
+                                                  .verifyProxy(u.id, false, 7),
+                                              child: const Text('رفض',
+                                                  style:
+                                                      TextStyle(fontSize: 12)),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              TextField(
-                                controller: _tgTokenCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Telegram Bot Token',
                                 ),
-                              ),
-                              const SizedBox(height: 10),
-                              TextField(
-                                controller: _tgChatCtrl,
-                                decoration: const InputDecoration(
-                                  labelText: 'Admin Chat ID',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              ElevatedButton.icon(
-                                onPressed: _testingTg
-                                    ? null
-                                    : () async {
-                                        setState(() => _testingTg = true);
-                                        await TelegramNotifier.saveConfig(
-                                          _tgTokenCtrl.text,
-                                          _tgChatCtrl.text,
-                                        );
-                                        final ok =
-                                            await TelegramNotifier.notify(
-                                          event: 'admin_test',
-                                          title: 'اختبار اتصال Telegram',
-                                          message:
-                                              'تم ربط تنبيهات زاد بنجاح ✅',
-                                        );
-                                        if (!context.mounted) return;
-                                        setState(() => _testingTg = false);
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          SnackBar(
-                                            content: Text(ok
-                                                ? 'Telegram OK ✅'
-                                                : 'Saved (enter valid Bot Token & Chat ID to deliver)'),
-                                            backgroundColor: ok
-                                                ? ZadColors.success
-                                                : ZadColors.accent,
-                                          ),
-                                        );
-                                      },
-                                icon: const Icon(Icons.send_rounded),
-                                label: Text(s.t('test_telegram')),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
 

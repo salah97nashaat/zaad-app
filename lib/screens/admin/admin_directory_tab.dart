@@ -205,12 +205,71 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
                         color: ZadColors.textSecondary,
                       ),
                     ),
+                    if (u.proxyApplicationPending) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: ZadColors.accentLight,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '⏳ طلب ترقية إلى وسيط خير قيد المراجعة:',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                                color: ZadColors.primaryDark,
+                              ),
+                            ),
+                            if ((u.proxyApplicationNote ?? '').isNotEmpty)
+                              Text(
+                                u.proxyApplicationNote!,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
                       alignment: WrapAlignment.end,
                       children: [
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: ZadColors.primary,
+                            minimumSize: const Size(95, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          onPressed: () =>
+                              widget.controller.verifyProxy(u.id, true, 70),
+                          icon: const Icon(Icons.volunteer_activism_rounded,
+                              size: 15),
+                          label: Text(
+                            u.proxyApplicationPending
+                                ? 'قبول وترقية لوسيط ✓'
+                                : 'ترقية لوسيط',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                        if (u.proxyApplicationPending)
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(65, 34),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              foregroundColor: ZadColors.danger,
+                              side: const BorderSide(color: ZadColors.danger),
+                            ),
+                            onPressed: () =>
+                                widget.controller.verifyProxy(u.id, false, 7),
+                            child: const Text('رفض الطلب',
+                                style: TextStyle(fontSize: 11.5)),
+                          ),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size(90, 34),
@@ -296,12 +355,18 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
                         ),
                         Chip(
                           visualDensity: VisualDensity.compact,
-                          backgroundColor: u.isVerified
+                          backgroundColor: (!u.proxyApplicationPending &&
+                                  u.isVerified &&
+                                  u.role == UserRole.proxy)
                               ? ZadColors.primaryLight
                               : ZadColors.accentLight,
-                          label: Text(u.isVerified
-                              ? '✓ ${u.weeklyQuota}/w'
-                              : 'Pending'),
+                          label: Text(
+                            u.proxyApplicationPending
+                                ? '⏳ طلب ترقية'
+                                : (u.isVerified
+                                    ? '✓ ${u.weeklyQuota}/w'
+                                    : 'Pending'),
+                          ),
                         ),
                       ],
                     ),
@@ -310,7 +375,34 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
                       style: const TextStyle(
                           fontSize: 12.5, color: ZadColors.textSecondary),
                     ),
-                    if (u.proxyApplicationNote != null)
+                    if (u.proxyApplicationPending) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: ZadColors.accentLight,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '⏳ طلب ترقية إلى وسيط خير قيد المراجعة:',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                                color: ZadColors.primaryDark,
+                              ),
+                            ),
+                            if ((u.proxyApplicationNote ?? '').isNotEmpty)
+                              Text(
+                                u.proxyApplicationNote!,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ] else if ((u.proxyApplicationNote ?? '').isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         child: Text(u.proxyApplicationNote!,
@@ -322,6 +414,53 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
                       runSpacing: 6,
                       alignment: WrapAlignment.end,
                       children: [
+                        if (u.proxyApplicationPending ||
+                            !u.isVerified ||
+                            u.role != UserRole.proxy) ...[
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: ZadColors.success,
+                              minimumSize: const Size(110, 34),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                            ),
+                            onPressed: () =>
+                                widget.controller.verifyProxy(u.id, true, 70),
+                            icon: const Icon(Icons.check_rounded, size: 15),
+                            label: const Text(
+                              'قبول وترقية لوسيط ✓',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                          ),
+                          if (u.proxyApplicationPending)
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(65, 34),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
+                                foregroundColor: ZadColors.danger,
+                                side: const BorderSide(color: ZadColors.danger),
+                              ),
+                              onPressed: () =>
+                                  widget.controller.verifyProxy(u.id, false, 7),
+                              child: const Text('رفض الطلب',
+                                  style: TextStyle(fontSize: 11.5)),
+                            ),
+                        ] else
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: ZadColors.danger,
+                              minimumSize: const Size(85, 34),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                            ),
+                            onPressed: () =>
+                                widget.controller.verifyProxy(u.id, false, 7),
+                            child: Text(
+                              s.t('suspend'),
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                          ),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size(90, 34),
@@ -343,21 +482,6 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
                               size: 15),
                           label: const Text('قبول وجبة له',
                               style: TextStyle(fontSize: 11.5)),
-                        ),
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(90, 36),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                          ),
-                          onPressed: () => widget.controller.verifyProxy(
-                            u.id,
-                            !u.isVerified,
-                            u.isVerified ? 7 : 70,
-                          ),
-                          child: Text(
-                            u.isVerified ? s.t('suspend') : s.t('verify_proxy'),
-                            style: const TextStyle(fontSize: 12),
-                          ),
                         ),
                       ],
                     ),

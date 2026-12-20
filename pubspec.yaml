@@ -1,7 +1,7 @@
 name: zad
 description: "Zad (زاد) — Surplus food sharing & charity proxy app with secret QR pickup and zero-cost serverless architecture."
 publish_to: 'none'
-version: 1.0.0+4
+version: 1.0.0+5
 
 environment:
   sdk: ^3.10.0
