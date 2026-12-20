@@ -1,0 +1,154 @@
+name: Build & Upload Zaad iOS to App Store Connect
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'iOS Build Number (e.g. 1, 2, 3...)'
+        required: false
+        default: '1'
+
+jobs:
+  build_and_upload_ios:
+    name: Build Signed IPA & Upload to App Store Connect
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.2'
+          channel: 'stable'
+          cache: true
+
+      - name: Install Apple Distribution Certificate & Provisioning Profile
+        env:
+          DIST_CERT_BASE64: ${{ secrets.IOS_DIST_CERT_BASE64 }}
+          DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: temp_keychain_password_zaad
+        run: |
+          CERTIFICATE_PATH=$RUNNER_TEMP/build_certificate.p12
+          PP_PATH=$RUNNER_TEMP/build_pp.mobileprovision
+          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+
+          echo -n "$DIST_CERT_BASE64" | base64 --decode -o "$CERTIFICATE_PATH"
+          echo -n "$PROVISION_PROFILE_BASE64" | base64 --decode -o "$PP_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" -P "$DIST_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" /dev/stdin <<< $(security cms -D -i "$PP_PATH"))
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c "Print Name" /dev/stdin <<< $(security cms -D -i "$PP_PATH"))
+          TEAM_ID=$(/usr/libexec/PlistBuddy -c "Print TeamIdentifier:0" /dev/stdin <<< $(security cms -D -i "$PP_PATH"))
+
+          cp "$PP_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/"$PROFILE_UUID".mobileprovision
+
+          echo "PROFILE_UUID=$PROFILE_UUID" >> $GITHUB_ENV
+          echo "PROFILE_NAME=$PROFILE_NAME" >> $GITHUB_ENV
+          echo "TEAM_ID=$TEAM_ID" >> $GITHUB_ENV
+
+      - name: Generate ExportOptions.plist
+        run: |
+          cat <<EOF > ios/ExportOptions.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>teamID</key>
+            <string>${TEAM_ID}</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>com.zaad.app</key>
+              <string>${PROFILE_NAME}</string>
+            </dict>
+            <key>uploadSymbols</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Configure Manual Code Signing in Xcode Project
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          pbx = pathlib.Path("ios/Runner.xcodeproj/project.pbxproj")
+          text = pbx.read_text()
+          team = os.environ["TEAM_ID"]
+          prof = os.environ["PROFILE_NAME"]
+          text = re.sub(
+            r'"CODE_SIGN_IDENTITY\[sdk=iphoneos\*\]" = "iPhone Developer";',
+            '"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";',
+            text,
+          )
+          def patch_block(m):
+            block = m.group(0)
+            if 'PRODUCT_BUNDLE_IDENTIFIER = com.zaad.app;' in block:
+              block = re.sub(r'CODE_SIGN_STYLE = Automatic;', '', block)
+              if 'PROVISIONING_PROFILE_SPECIFIER' not in block:
+                block = block.replace(
+                  'PRODUCT_BUNDLE_IDENTIFIER = com.zaad.app;',
+                  (
+                    'PRODUCT_BUNDLE_IDENTIFIER = com.zaad.app;\n'
+                    '\t\t\t\tCODE_SIGN_STYLE = Manual;\n'
+                    '\t\t\t\tCODE_SIGN_IDENTITY = "Apple Distribution";\n'
+                    '\t\t\t\t"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";\n'
+                    f'\t\t\t\tDEVELOPMENT_TEAM = {team};\n'
+                    f'\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "{prof}";'
+                  ),
+                )
+            return block
+          text = re.sub(r'buildSettings = \{[^}]*\};', patch_block, text)
+          pbx.write_text(text)
+          PY
+
+      - name: Install Flutter packages & prepare iOS Podfile
+        run: |
+          flutter pub get
+          flutter precache --ios
+          flutter build ios --config-only --release --no-codesign
+          if [ -f ios/Podfile ]; then
+            sed -i '' -E "s/^#?[[:space:]]*platform :ios.*/platform :ios, '14.0'/" ios/Podfile
+            cd ios && pod install --repo-update && cd ..
+          fi
+
+      - name: Build Signed iOS IPA
+        run: |
+          BUILD_NUM="${{ github.event.inputs.build_number || github.run_number }}"
+          flutter build ipa --release \
+            --build-number="$BUILD_NUM" \
+            --export-options-plist=ios/ExportOptions.plist
+
+      - name: Upload IPA to App Store Connect (TestFlight)
+        env:
+          API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo -n "$API_KEY_BASE64" | base64 --decode -o ~/.appstoreconnect/private_keys/AuthKey_${API_KEY_ID}.p8
+          IPA_FILE=$(ls build/ios/ipa/*.ipa | head -n 1)
+          echo "Uploading $IPA_FILE ..."
+          xcrun altool --upload-app \
+            --type ios \
+            --file "$IPA_FILE" \
+            --apiKey "$API_KEY_ID" \
+            --apiIssuer "$API_ISSUER_ID"
+
+      - name: Upload IPA Artifact Backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: zaad-ios-ipa
+          path: build/ios/ipa/*.ipa

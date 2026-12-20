@@ -1,0 +1,41 @@
+name: zad
+description: "Zad (زاد) — Surplus food sharing & charity proxy app with secret QR pickup and zero-cost serverless architecture."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  supabase_flutter: ^2.8.0
+  shared_preferences: ^2.3.3
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^6.0.2
+  image_picker: ^1.1.2
+  geolocator: ^13.0.2
+  url_launcher: ^6.3.1
+  http: ^1.2.2
+  intl: ^0.20.2
+  google_fonts: ^6.2.1
+  uuid: ^4.5.1
+  flutter_local_notifications: ^18.0.1
+  pdf: ^3.11.1
+  printing: ^5.13.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/
+    - assets/images/
