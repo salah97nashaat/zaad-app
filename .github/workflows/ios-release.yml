@@ -118,15 +118,11 @@ jobs:
           pbx.write_text(text)
           PY
 
-      - name: Install Flutter packages & prepare iOS Podfile
+      - name: Install Flutter packages & CocoaPods
         run: |
           flutter pub get
           flutter precache --ios
-          flutter build ios --config-only --release --no-codesign
-          if [ -f ios/Podfile ]; then
-            sed -i '' -E "s/^#?[[:space:]]*platform :ios.*/platform :ios, '14.0'/" ios/Podfile
-            cd ios && pod install --repo-update && cd ..
-          fi
+          cd ios && pod install --repo-update && cd ..
 
       - name: Build Signed iOS IPA
         run: |
