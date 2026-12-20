@@ -213,12 +213,12 @@ String formatClaimQty(int qty, String unit, AppStrings s) {
 }
 
 String formatCountdown(DateTime target, AppStrings s) {
-  final diff = target.difference(DateTime.now());
+  final diff = target.toLocal().difference(DateTime.now());
   if (diff.isNegative) return s.t('expired');
   final h = diff.inHours;
   final m = diff.inMinutes % 60;
   if (h > 0) return '${h}h ${m}m';
-  return '${m}m';
+  return '${m < 1 ? 1 : m}m';
 }
 
 String friendlyError(Object err, AppStrings s) {

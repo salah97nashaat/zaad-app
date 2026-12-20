@@ -503,6 +503,36 @@ class AppController extends ChangeNotifier {
     await refreshAll();
   }
 
+  Future<void> setUserWeeklyQuota(String userId, int newQuota) async {
+    await repo.setUserWeeklyQuota(userId, newQuota);
+    await refreshAll();
+  }
+
+  Future<void> adminCompleteClaim(String claimId) async {
+    await repo.adminCompleteClaim(claimId);
+    await refreshAll();
+  }
+
+  Future<void> adminCancelClaim(String claimId) async {
+    await repo.adminCancelClaim(claimId);
+    await refreshAll();
+  }
+
+  Future<void> adminClaimForUser({
+    required String targetUserId,
+    required String listingId,
+    required int qty,
+    bool autoComplete = false,
+  }) async {
+    await repo.adminClaimForUser(
+      targetUserId: targetUserId,
+      listingId: listingId,
+      qty: qty,
+      autoComplete: autoComplete,
+    );
+    await refreshAll();
+  }
+
   Future<void> toggleBanUser(String userId, bool banned) async {
     await repo.setUserBanned(userId, banned);
     await refreshAll();

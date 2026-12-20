@@ -171,7 +171,16 @@ abstract class ZadRepository {
   Future<void> setRestaurantActive(String restaurantId, bool isActive);
   Future<void> verifyProxyUser(String userId, bool verified, int newQuota);
   Future<void> setUserVerified(String userId, bool verified);
+  Future<void> setUserWeeklyQuota(String userId, int newQuota);
   Future<void> setUserBanned(String userId, bool banned);
+  Future<void> adminCompleteClaim(String claimId);
+  Future<void> adminCancelClaim(String claimId);
+  Future<void> adminClaimForUser({
+    required String targetUserId,
+    required String listingId,
+    required int qty,
+    bool autoComplete = false,
+  });
 }
 
 /// 100% Persistent Local Sandbox Repository ($0 server, works immediately on APK!)
@@ -1801,12 +1810,102 @@ class LocalDemoZadRepository implements ZadRepository {
   }
 
   @override
+  Future<void> setUserWeeklyQuota(String userId, int newQuota) async {
+    final idx = _users.indexWhere((u) => u.id == userId);
+    if (idx != -1) {
+      _users[idx] = _users[idx].copyWith(weeklyQuota: newQuota.clamp(1, 500));
+      await _persist();
+    }
+  }
+
+  @override
   Future<void> setUserBanned(String userId, bool banned) async {
     final idx = _users.indexWhere((u) => u.id == userId);
     if (idx != -1) {
       _users[idx] = _users[idx].copyWith(isBanned: banned);
       await _persist();
     }
+  }
+
+  @override
+  Future<void> adminCompleteClaim(String claimId) async {
+    final cIdx = _claims.indexWhere((c) => c.id == claimId);
+    if (cIdx == -1) return;
+    final claim = _claims[cIdx];
+    if (claim.status != ClaimStatus.pending) return;
+    final now = DateTime.now();
+    _claims[cIdx] = claim.copyWith(status: ClaimStatus.pickedUp, pickedUpAt: now);
+    final rIdx = _restaurants.indexWhere((r) => r.id == claim.restaurantId);
+    if (rIdx != -1) {
+      _restaurants[rIdx] = _restaurants[rIdx].copyWith(
+        totalMealsDonated:
+            _restaurants[rIdx].totalMealsDonated + claim.qtyClaimed,
+      );
+    }
+    await _persist();
+  }
+
+  @override
+  Future<void> adminCancelClaim(String claimId) async {
+    await cancelClaim(claimId);
+  }
+
+  @override
+  Future<void> adminClaimForUser({
+    required String targetUserId,
+    required String listingId,
+    required int qty,
+    bool autoComplete = false,
+  }) async {
+    final lIdx = _listings.indexWhere((l) => l.id == listingId);
+    if (lIdx == -1) throw ZadException('LISTING_UNAVAILABLE');
+    final listing = _listings[lIdx];
+    if (listing.remainingQty < qty || qty < 1) {
+      throw ZadException('INSUFFICIENT_QUANTITY');
+    }
+    final u = _users.firstWhere((e) => e.id == targetUserId);
+    final now = DateTime.now();
+    final newRem = listing.remainingQty - qty;
+    _listings[lIdx] = listing.copyWith(
+      remainingQty: newRem,
+      status: newRem == 0
+          ? (autoComplete ? ListingStatus.completed : ListingStatus.reserved)
+          : listing.status,
+    );
+    final claim = FoodClaim(
+      id: _uuid.v4(),
+      claimCode: 'CLM-${1000 + _rng.nextInt(9000)}',
+      shortPin: '${100000 + _rng.nextInt(900000)}',
+      listingId: listing.id,
+      listingTitle: listing.title,
+      restaurantId: listing.restaurantId,
+      restaurantName: listing.restaurantName,
+      restaurantAddress: listing.restaurantAddress,
+      lat: listing.lat,
+      lng: listing.lng,
+      userId: u.id,
+      recipientName: u.name,
+      recipientPhone: u.phone,
+      recipientRole: u.role,
+      recipientIsVerifiedProxy: u.role == UserRole.proxy && u.isVerified,
+      qtyClaimed: qty,
+      unit: listing.unit,
+      qrToken: _uuid.v4().replaceAll('-', ''),
+      status: autoComplete ? ClaimStatus.pickedUp : ClaimStatus.pending,
+      claimedAt: now,
+      pickedUpAt: autoComplete ? now : null,
+      pickupEnd: listing.pickupEnd,
+    );
+    _claims.insert(0, claim);
+    if (autoComplete) {
+      final rIdx = _restaurants.indexWhere((r) => r.id == listing.restaurantId);
+      if (rIdx != -1) {
+        _restaurants[rIdx] = _restaurants[rIdx].copyWith(
+          totalMealsDonated: _restaurants[rIdx].totalMealsDonated + qty,
+        );
+      }
+    }
+    await _persist();
   }
 }
 
@@ -1976,7 +2075,7 @@ class SupabaseZadRepository implements ZadRepository {
   Future<ZadUser> acceptSafetyConsent(String userId) async {
     final data = await _db
         .from('profiles')
-        .update({'safety_accepted_at': DateTime.now().toIso8601String()})
+        .update({'safety_accepted_at': DateTime.now().toUtc().toIso8601String()})
         .eq('id', userId)
         .select()
         .single();
@@ -2129,9 +2228,9 @@ class SupabaseZadRepository implements ZadRepository {
           'unit': listing.unit,
           'max_per_claim': listing.maxPerClaim,
           'type': listing.type.name,
-          'pickup_start': listing.pickupStart.toIso8601String(),
-          'pickup_end': listing.pickupEnd.toIso8601String(),
-          'expires_at': listing.expiresAt.toIso8601String(),
+          'pickup_start': listing.pickupStart.toUtc().toIso8601String(),
+          'pickup_end': listing.pickupEnd.toUtc().toIso8601String(),
+          'expires_at': listing.expiresAt.toUtc().toIso8601String(),
           'safety_confirmed': listing.safetyConfirmed,
         })
         .select('*, restaurants(*)')
@@ -2244,7 +2343,7 @@ class SupabaseZadRepository implements ZadRepository {
     await _db.from('app_settings').upsert({
       'key': 'iban_config',
       'value': config.toJson(),
-      'updated_at': DateTime.now().toIso8601String(),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
   }
 
@@ -2308,7 +2407,7 @@ class SupabaseZadRepository implements ZadRepository {
         .from('iban_donations')
         .update({
           'status': 'confirmed',
-          'confirmed_at': DateTime.now().toIso8601String(),
+          'confirmed_at': DateTime.now().toUtc().toIso8601String(),
         })
         .eq('id', donationId)
         .select()
@@ -2325,9 +2424,9 @@ class SupabaseZadRepository implements ZadRepository {
         'remaining_qty': d.unit == 'whole_batch' ? 1 : d.quantity,
         'unit': d.unit,
         'type': 'suspended',
-        'pickup_start': now.toIso8601String(),
-        'pickup_end': now.add(const Duration(hours: 6)).toIso8601String(),
-        'expires_at': now.add(const Duration(hours: 6)).toIso8601String(),
+        'pickup_start': now.toUtc().toIso8601String(),
+        'pickup_end': now.add(const Duration(hours: 6)).toUtc().toIso8601String(),
+        'expires_at': now.add(const Duration(hours: 6)).toUtc().toIso8601String(),
         'safety_confirmed': true,
       });
     }
@@ -2392,7 +2491,7 @@ class SupabaseZadRepository implements ZadRepository {
       'status': 'completed',
       'proof_image_path': proofImagePath,
       'proof_note': proofNote.trim(),
-      'completed_at': DateTime.now().toIso8601String(),
+      'completed_at': DateTime.now().toUtc().toIso8601String(),
     }).eq('id', campaignId);
   }
 
@@ -2452,7 +2551,7 @@ class SupabaseZadRepository implements ZadRepository {
         .from('campaign_contributions')
         .update({
           'status': 'confirmed',
-          'confirmed_at': DateTime.now().toIso8601String(),
+          'confirmed_at': DateTime.now().toUtc().toIso8601String(),
         })
         .eq('id', contributionId)
         .select()
@@ -2471,7 +2570,7 @@ class SupabaseZadRepository implements ZadRepository {
     await _db.from('charity_campaigns').update({
       'raised_amount': newRaised,
       'status': nowCompleted ? 'completed' : cmp.status.name,
-      if (nowCompleted) 'completed_at': DateTime.now().toIso8601String(),
+      if (nowCompleted) 'completed_at': DateTime.now().toUtc().toIso8601String(),
     }).eq('id', cmp.id);
 
     if (!cmp.isCompleted &&
@@ -2489,9 +2588,9 @@ class SupabaseZadRepository implements ZadRepository {
         'remaining_qty': cmp.mealCount,
         'unit': 'portion',
         'type': 'suspended',
-        'pickup_start': now.toIso8601String(),
-        'pickup_end': now.add(const Duration(hours: 8)).toIso8601String(),
-        'expires_at': now.add(const Duration(hours: 8)).toIso8601String(),
+        'pickup_start': now.toUtc().toIso8601String(),
+        'pickup_end': now.add(const Duration(hours: 8)).toUtc().toIso8601String(),
+        'expires_at': now.add(const Duration(hours: 8)).toUtc().toIso8601String(),
         'safety_confirmed': true,
       });
     }
@@ -2655,7 +2754,78 @@ class SupabaseZadRepository implements ZadRepository {
   }
 
   @override
+  Future<void> setUserWeeklyQuota(String userId, int newQuota) async {
+    final safe = newQuota.clamp(1, 500);
+    final row = await _db
+        .from('profiles')
+        .update({'weekly_quota': safe})
+        .eq('id', userId)
+        .select('name, phone')
+        .single();
+    TelegramNotifier.notify(
+      event: 'quota_updated',
+      title: 'تم تعديل الحد الأسبوعي لحساب',
+      message: '👤 ${row['name']} (${row['phone']})\n📊 الحد الجديد: $safe حصة/أسبوع',
+    );
+  }
+
+  @override
   Future<void> setUserBanned(String userId, bool banned) async {
     await _db.from('profiles').update({'is_banned': banned}).eq('id', userId);
+  }
+
+  @override
+  Future<void> adminCompleteClaim(String claimId) async {
+    try {
+      await _db.rpc('admin_complete_claim', params: {'p_claim_id': claimId});
+      TelegramNotifier.notify(
+        event: 'admin_pickup_completed',
+        title: 'تم تأكيد التسليم عبر الإدارة ✅',
+        message: '🛡️ تم قبول وتسليم الطلب نيابةً عن المطعم/المستفيد.',
+      );
+    } on PostgrestException catch (e) {
+      throw ZadException(e.message);
+    }
+  }
+
+  @override
+  Future<void> adminCancelClaim(String claimId) async {
+    try {
+      await _db.rpc('admin_cancel_claim', params: {'p_claim_id': claimId});
+      TelegramNotifier.notify(
+        event: 'admin_claim_cancelled',
+        title: 'تم إلغاء طلب عبر الإدارة ↩️',
+        message: '🛡️ تم إلغاء الطلب وإعادة الكمية للمتاح.',
+      );
+    } on PostgrestException catch (e) {
+      throw ZadException(e.message);
+    }
+  }
+
+  @override
+  Future<void> adminClaimForUser({
+    required String targetUserId,
+    required String listingId,
+    required int qty,
+    bool autoComplete = false,
+  }) async {
+    try {
+      final res = await _db.rpc('admin_claim_for_user', params: {
+        'p_target_user_id': targetUserId,
+        'p_listing_id': listingId,
+        'p_qty': qty,
+        'p_auto_complete': autoComplete,
+      });
+      final code = (res is Map ? res['claim_code'] : '') ?? '';
+      TelegramNotifier.notify(
+        event: 'admin_claim_for_user',
+        title: autoComplete
+            ? 'تسليم وجبة عبر الإدارة (#$code) ✅'
+            : 'حجز وجبة عبر الإدارة (#$code) 🎫',
+        message: '📦 الكمية: $qty\n🛡️ تم التنفيذ نيابةً عن المستخدم من لوحة الإدارة.',
+      );
+    } on PostgrestException catch (e) {
+      throw ZadException(e.message);
+    }
   }
 }

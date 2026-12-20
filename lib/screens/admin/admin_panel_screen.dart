@@ -591,6 +591,87 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                     ],
                                   ),
                                 ),
+                                if (c.status == ClaimStatus.pending) ...[
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      FilledButton.icon(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: ZadColors.success,
+                                          minimumSize: const Size(110, 34),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12),
+                                        ),
+                                        onPressed: () async {
+                                          try {
+                                            await widget.controller
+                                                .adminCompleteClaim(c.id);
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                      'تم قبول وتسليم الطلب بنجاح ✅'),
+                                                  backgroundColor:
+                                                      ZadColors.success,
+                                                ),
+                                              );
+                                            }
+                                          } catch (e) {
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                      friendlyError(e, s)),
+                                                  backgroundColor:
+                                                      ZadColors.danger,
+                                                ),
+                                              );
+                                            }
+                                          }
+                                        },
+                                        icon: const Icon(
+                                            Icons.check_circle_outline,
+                                            size: 15),
+                                        label: const Text('قبول وتسليم ✓',
+                                            style: TextStyle(fontSize: 11.5)),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      OutlinedButton(
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(75, 34),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 10),
+                                          foregroundColor: ZadColors.danger,
+                                          side: const BorderSide(
+                                              color: ZadColors.danger),
+                                        ),
+                                        onPressed: () async {
+                                          try {
+                                            await widget.controller
+                                                .adminCancelClaim(c.id);
+                                          } catch (e) {
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                      friendlyError(e, s)),
+                                                  backgroundColor:
+                                                      ZadColors.danger,
+                                                ),
+                                              );
+                                            }
+                                          }
+                                        },
+                                        child: const Text('إلغاء',
+                                            style: TextStyle(fontSize: 11.5)),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ],
                             ),
                           ),

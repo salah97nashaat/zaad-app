@@ -376,6 +376,138 @@ BEGIN
 END;
 $$;
 
+-- 3.6 Admin Act-on-Behalf RPCs (Complete pickup, cancel claim, or book meal for any user)
+CREATE OR REPLACE FUNCTION public.admin_complete_claim(p_claim_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_claim RECORD;
+BEGIN
+  IF NOT public.is_admin() THEN RAISE EXCEPTION 'UNAUTHORIZED'; END IF;
+
+  SELECT c.id, c.qty_claimed, c.status, c.listing_id, fl.restaurant_id
+  INTO v_claim
+  FROM public.claims c
+  JOIN public.food_listings fl ON fl.id = c.listing_id
+  WHERE c.id = p_claim_id
+  FOR UPDATE OF c;
+
+  IF NOT FOUND THEN RAISE EXCEPTION 'CLAIM_NOT_FOUND'; END IF;
+  IF v_claim.status <> 'pending' THEN RAISE EXCEPTION 'ALREADY_USED_OR_CANCELLED'; END IF;
+
+  UPDATE public.claims
+  SET status = 'picked_up', picked_up_at = NOW(), updated_at = NOW()
+  WHERE id = p_claim_id;
+
+  UPDATE public.restaurants
+  SET total_meals_donated = total_meals_donated + v_claim.qty_claimed, updated_at = NOW()
+  WHERE id = v_claim.restaurant_id;
+
+  UPDATE public.food_listings
+  SET status = 'completed', updated_at = NOW()
+  WHERE id = v_claim.listing_id
+    AND remaining_qty = 0
+    AND NOT EXISTS (SELECT 1 FROM public.claims WHERE listing_id = v_claim.listing_id AND status = 'pending');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_cancel_claim(p_claim_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_claim public.claims%ROWTYPE;
+BEGIN
+  IF NOT public.is_admin() THEN RAISE EXCEPTION 'UNAUTHORIZED'; END IF;
+
+  SELECT * INTO v_claim FROM public.claims WHERE id = p_claim_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'CLAIM_NOT_FOUND'; END IF;
+  IF v_claim.status <> 'pending' THEN RAISE EXCEPTION 'CLAIM_NOT_CANCELLABLE'; END IF;
+
+  UPDATE public.claims SET status = 'cancelled', updated_at = NOW() WHERE id = p_claim_id;
+
+  UPDATE public.food_listings
+  SET remaining_qty = remaining_qty + v_claim.qty_claimed,
+      status = CASE WHEN expires_at > NOW() THEN 'available'::listing_status ELSE status END,
+      updated_at = NOW()
+  WHERE id = v_claim.listing_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_claim_for_user(
+  p_target_user_id UUID,
+  p_listing_id UUID,
+  p_qty INT DEFAULT 1,
+  p_auto_complete BOOLEAN DEFAULT FALSE
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_listing public.food_listings%ROWTYPE;
+  v_claim_id UUID;
+  v_qr_token TEXT;
+  v_claim_code TEXT;
+  v_short_pin TEXT;
+BEGIN
+  IF NOT public.is_admin() THEN RAISE EXCEPTION 'UNAUTHORIZED'; END IF;
+
+  SELECT * INTO v_listing
+  FROM public.food_listings
+  WHERE id = p_listing_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN RAISE EXCEPTION 'LISTING_NOT_FOUND'; END IF;
+  IF v_listing.status <> 'available' OR v_listing.remaining_qty < p_qty OR p_qty < 1 THEN
+    RAISE EXCEPTION 'INSUFFICIENT_QUANTITY';
+  END IF;
+
+  UPDATE public.food_listings
+  SET remaining_qty = remaining_qty - p_qty,
+      status = CASE
+        WHEN (remaining_qty - p_qty) = 0 AND p_auto_complete THEN 'completed'::listing_status
+        WHEN (remaining_qty - p_qty) = 0 THEN 'reserved'::listing_status
+        ELSE status
+      END,
+      updated_at = NOW()
+  WHERE id = p_listing_id;
+
+  v_qr_token := encode(gen_random_bytes(24), 'hex');
+  v_claim_code := 'CLM-' || LPAD((FLOOR(RANDOM() * 9000) + 1000)::TEXT, 4, '0');
+  v_short_pin := LPAD((FLOOR(RANDOM() * 900000) + 100000)::TEXT, 6, '0');
+
+  INSERT INTO public.claims (claim_code, short_pin, listing_id, user_id, qty_claimed, qr_token, status, picked_up_at)
+  VALUES (
+    v_claim_code,
+    v_short_pin,
+    p_listing_id,
+    p_target_user_id,
+    p_qty,
+    v_qr_token,
+    CASE WHEN p_auto_complete THEN 'picked_up'::claim_status ELSE 'pending'::claim_status END,
+    CASE WHEN p_auto_complete THEN NOW() ELSE NULL END
+  )
+  RETURNING id INTO v_claim_id;
+
+  IF p_auto_complete THEN
+    UPDATE public.restaurants
+    SET total_meals_donated = total_meals_donated + p_qty, updated_at = NOW()
+    WHERE id = v_listing.restaurant_id;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'id', v_claim_id,
+    'claim_code', v_claim_code,
+    'short_pin', v_short_pin,
+    'qty_claimed', p_qty
+  );
+END;
+$$;
+
 -- ============================================================================
 -- 4. ROW LEVEL SECURITY (RLS) — Privacy & Zero-Trust Protection
 -- ============================================================================

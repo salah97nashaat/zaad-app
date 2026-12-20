@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../models/zad_models.dart';
 import '../../services/pdf_report_service.dart';
 import '../../state/app_controller.dart';
+import '../../widgets/zad_common_widgets.dart';
 
 class AdminDirectoryTab extends StatefulWidget {
   final AppController controller;
@@ -205,12 +206,37 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.end,
                       children: [
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(110, 36),
+                            minimumSize: const Size(90, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          onPressed: () => _showEditQuotaDialog(u),
+                          icon: const Icon(Icons.tune_rounded, size: 15),
+                          label: const Text('تعديل الحد',
+                              style: TextStyle(fontSize: 11.5)),
+                        ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(90, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            foregroundColor: ZadColors.primaryDark,
+                          ),
+                          onPressed: () => _showAdminClaimDialog(u),
+                          icon: const Icon(Icons.restaurant_menu_rounded,
+                              size: 15),
+                          label: const Text('قبول وجبة له',
+                              style: TextStyle(fontSize: 11.5)),
+                        ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(90, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
                           ),
                           onPressed: () => widget.controller
                               .setUserVerified(u.id, !u.isVerified),
@@ -218,7 +244,7 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
                             u.isVerified
                                 ? Icons.verified_rounded
                                 : Icons.verified_outlined,
-                            size: 16,
+                            size: 15,
                           ),
                           label: Text(
                             u.isVerified
@@ -226,10 +252,9 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
                                 : (!u.phoneVerified
                                     ? s.t('confirm_phone_and_verify')
                                     : s.t('verify_account')),
-                            style: const TextStyle(fontSize: 12),
+                            style: const TextStyle(fontSize: 11.5),
                           ),
                         ),
-                        const SizedBox(width: 8),
                         TextButton(
                           onPressed: () =>
                               widget.controller.toggleBanUser(u.id, !u.isBanned),
@@ -240,6 +265,7 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
                                   ? ZadColors.success
                                   : ZadColors.danger,
                               fontWeight: FontWeight.w700,
+                              fontSize: 12,
                             ),
                           ),
                         ),
@@ -280,7 +306,7 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
                       ],
                     ),
                     Text(
-                      '📞 ${u.phone}${!u.phoneVerified ? '  •  ⏳ الكود: ${u.phoneVerificationCode}' : ''}',
+                      '📞 ${u.phone} • الحد الأسبوعي: ${u.weeklyQuota}${!u.phoneVerified ? '  •  ⏳ الكود: ${u.phoneVerificationCode}' : ''}',
                       style: const TextStyle(
                           fontSize: 12.5, color: ZadColors.textSecondary),
                     ),
@@ -290,18 +316,50 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
                         child: Text(u.proxyApplicationNote!,
                             style: const TextStyle(fontSize: 13)),
                       ),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: FilledButton(
-                        onPressed: () => widget.controller.verifyProxy(
-                          u.id,
-                          !u.isVerified,
-                          u.isVerified ? 7 : 70,
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.end,
+                      children: [
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(90, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          onPressed: () => _showEditQuotaDialog(u),
+                          icon: const Icon(Icons.tune_rounded, size: 15),
+                          label: const Text('تعديل الحد',
+                              style: TextStyle(fontSize: 11.5)),
                         ),
-                        child: Text(
-                          u.isVerified ? s.t('suspend') : s.t('verify_proxy'),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(90, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            foregroundColor: ZadColors.primaryDark,
+                          ),
+                          onPressed: () => _showAdminClaimDialog(u),
+                          icon: const Icon(Icons.restaurant_menu_rounded,
+                              size: 15),
+                          label: const Text('قبول وجبة له',
+                              style: TextStyle(fontSize: 11.5)),
                         ),
-                      ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(90, 36),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                          ),
+                          onPressed: () => widget.controller.verifyProxy(
+                            u.id,
+                            !u.isVerified,
+                            u.isVerified ? 7 : 70,
+                          ),
+                          child: Text(
+                            u.isVerified ? s.t('suspend') : s.t('verify_proxy'),
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -375,6 +433,213 @@ class _AdminDirectoryTabState extends State<AdminDirectoryTab> {
           }),
       ],
     ),
+    );
+  }
+
+  Future<void> _showEditQuotaDialog(ZadUser user) async {
+    final s = AppStrings.of(context);
+    final ctrl = TextEditingController(text: '${user.weeklyQuota}');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('تعديل الحد الأسبوعي — ${user.name}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: ctrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'الحد الأسبوعي (عدد الحصص)',
+                prefixIcon: Icon(Icons.tune_rounded),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [7, 14, 21, 35, 70, 100]
+                  .map(
+                    (n) => ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text('$n'),
+                      onPressed: () => ctrl.text = '$n',
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.t('cancel_btn')),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(minimumSize: const Size(100, 42)),
+            onPressed: () async {
+              final val = int.tryParse(ctrl.text.trim());
+              if (val == null || val < 1) return;
+              try {
+                await widget.controller.setUserWeeklyQuota(user.id, val);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('تم تحديث حد ${user.name} إلى $val حصة/أسبوع ✅'),
+                      backgroundColor: ZadColors.success,
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(friendlyError(e, s)),
+                    backgroundColor: ZadColors.danger,
+                  ),
+                );
+              }
+            },
+            child: Text(s.t('save_changes')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAdminClaimDialog(ZadUser user) async {
+    final s = AppStrings.of(context);
+    final available =
+        widget.controller.listings.where((l) => l.isClaimable).toList();
+    if (available.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('لا توجد وجبات متاحة حالياً للحجز.'),
+          backgroundColor: ZadColors.accent,
+        ),
+      );
+      return;
+    }
+
+    FoodListing selected = available.first;
+    int qty = 1;
+    bool autoComplete = true;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text('قبول وجبة نيابةً عن ${user.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: selected.id,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'اختر الوجبة المتاحة'),
+                items: available
+                    .map(
+                      (l) => DropdownMenuItem(
+                        value: l.id,
+                        child: Text(
+                          '${l.title} — ${l.restaurantName} (${l.remainingQty})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (id) {
+                  if (id == null) return;
+                  final match = available.firstWhere((l) => l.id == id);
+                  setLocal(() {
+                    selected = match;
+                    if (qty > match.remainingQty) qty = match.remainingQty;
+                  });
+                },
+              ),
+              const SizedBox(height: 12),
+              if (!selected.isWholeBatch)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('الكمية:',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    Row(
+                      children: [
+                        IconButton(
+                          onPressed:
+                              qty > 1 ? () => setLocal(() => qty--) : null,
+                          icon: const Icon(Icons.remove_circle_outline),
+                        ),
+                        Text('$qty',
+                            style: const TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.w800)),
+                        IconButton(
+                          onPressed: qty < selected.remainingQty
+                              ? () => setLocal(() => qty++)
+                              : null,
+                          icon: const Icon(Icons.add_circle_outline),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: autoComplete,
+                activeThumbColor: ZadColors.primary,
+                onChanged: (v) => setLocal(() => autoComplete = v),
+                title: const Text(
+                  'تأكيد الاستلام فوراً (بدل المطعم)',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(s.t('cancel_btn')),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(minimumSize: const Size(110, 42)),
+              onPressed: () async {
+                try {
+                  await widget.controller.adminClaimForUser(
+                    targetUserId: user.id,
+                    listingId: selected.id,
+                    qty: selected.isWholeBatch ? 1 : qty,
+                    autoComplete: autoComplete,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(autoComplete
+                            ? 'تم قبول وتسليم الوجبة لـ ${user.name} ✅'
+                            : 'تم حجز تذكرة الوجبة لـ ${user.name} 🎫'),
+                        backgroundColor: ZadColors.success,
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(friendlyError(e, s)),
+                      backgroundColor: ZadColors.danger,
+                    ),
+                  );
+                }
+              },
+              child: const Text('تأكيد'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

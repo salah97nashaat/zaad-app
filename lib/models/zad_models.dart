@@ -14,6 +14,16 @@ enum CampaignType { restaurantMeals, familyNeed, project }
 
 enum CampaignStatus { active, completed, closed }
 
+DateTime _parseLocal(dynamic raw, [DateTime? fallback]) {
+  final parsed = DateTime.tryParse((raw ?? '').toString());
+  return (parsed ?? fallback ?? DateTime.now()).toLocal();
+}
+
+DateTime? _parseLocalOrNull(dynamic raw) {
+  if (raw == null) return null;
+  return DateTime.tryParse(raw.toString())?.toLocal();
+}
+
 class ZadUser {
   final String id;
   final String name;
@@ -145,9 +155,7 @@ class ZadUser {
         weeklyQuota: (json['weekly_quota'] ?? 7) as int,
         trustScore: (json['trust_score'] ?? 100) as int,
         consecutiveNoShows: (json['consecutive_no_shows'] ?? 0) as int,
-        suspendedUntil: json['suspended_until'] != null
-            ? DateTime.tryParse(json['suspended_until'] as String)
-            : null,
+        suspendedUntil: _parseLocalOrNull(json['suspended_until']),
         isVerified: (json['is_verified'] ?? false) as bool,
         phoneVerified: (json['phone_verified'] ?? false) as bool,
         phoneVerificationCode:
@@ -158,8 +166,7 @@ class ZadUser {
             (json['proxy_application_pending'] ?? false) as bool,
         safetyAccepted: (json['safety_accepted'] ??
                 json['safety_accepted_at'] != null) as bool,
-        createdAt: DateTime.tryParse((json['created_at'] ?? '') as String) ??
-            DateTime.now(),
+        createdAt: _parseLocal(json['created_at']),
       );
 }
 
@@ -404,19 +411,21 @@ class FoodListing {
       type: json['type'] == 'suspended'
           ? ListingType.suspended
           : ListingType.free,
-      pickupStart: DateTime.tryParse((json['pickup_start'] ?? '') as String) ??
-          DateTime.now(),
-      pickupEnd: DateTime.tryParse((json['pickup_end'] ?? '') as String) ??
-          DateTime.now().add(const Duration(hours: 2)),
-      expiresAt: DateTime.tryParse((json['expires_at'] ?? '') as String) ??
-          DateTime.now().add(const Duration(hours: 2)),
+      pickupStart: _parseLocal(json['pickup_start']),
+      pickupEnd: _parseLocal(
+        json['pickup_end'],
+        DateTime.now().add(const Duration(hours: 2)),
+      ),
+      expiresAt: _parseLocal(
+        json['expires_at'],
+        DateTime.now().add(const Duration(hours: 2)),
+      ),
       status: ListingStatus.values.firstWhere(
         (e) => e.name == json['status'],
         orElse: () => ListingStatus.available,
       ),
       safetyConfirmed: (json['safety_confirmed'] ?? true) as bool,
-      createdAt: DateTime.tryParse((json['created_at'] ?? '') as String) ??
-          DateTime.now(),
+      createdAt: _parseLocal(json['created_at']),
     );
   }
 }
@@ -560,14 +569,12 @@ class FoodClaim {
       unit: (fl?['unit'] ?? json['unit'] ?? 'portion') as String,
       qrToken: (json['qr_token'] ?? '') as String,
       status: _claimStatusFromWire((json['status'] ?? 'pending') as String),
-      claimedAt: DateTime.tryParse((json['claimed_at'] ?? '') as String) ??
-          DateTime.now(),
-      pickedUpAt: json['picked_up_at'] != null
-          ? DateTime.tryParse(json['picked_up_at'] as String)
-          : null,
-      pickupEnd: DateTime.tryParse(
-              (fl?['pickup_end'] ?? json['pickup_end'] ?? '') as String) ??
-          DateTime.now().add(const Duration(hours: 2)),
+      claimedAt: _parseLocal(json['claimed_at']),
+      pickedUpAt: _parseLocalOrNull(json['picked_up_at']),
+      pickupEnd: _parseLocal(
+        fl?['pickup_end'] ?? json['pickup_end'],
+        DateTime.now().add(const Duration(hours: 2)),
+      ),
     );
   }
 

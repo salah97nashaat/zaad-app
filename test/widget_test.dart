@@ -323,4 +323,53 @@ void main() {
     expect(u1.phone, '+905342595593');
     expect(u2.phone, '+905339998877');
   });
+
+  test('Admin sets custom user quota, claims/completes on behalf of users, and UTC pickup times parse locally', () async {
+    final repo = LocalDemoZadRepository();
+    await repo.init();
+
+    // 1. Custom per-user quota
+    await repo.setUserWeeklyQuota('demo-beneficiary', 25);
+    final updatedBen =
+        (await repo.getAllUsers()).firstWhere((u) => u.id == 'demo-beneficiary');
+    expect(updatedBen.weeklyQuota, 25);
+
+    // 2. Admin books a meal on behalf of beneficiary & completes pickup
+    final beforeListing =
+        (await repo.getListings()).firstWhere((l) => l.id == 'list-1');
+    await repo.adminClaimForUser(
+      targetUserId: 'demo-beneficiary',
+      listingId: 'list-1',
+      qty: 2,
+      autoComplete: false,
+    );
+    final afterClaim = (await repo.getMyClaims('demo-beneficiary')).first;
+    expect(afterClaim.status, ClaimStatus.pending);
+    expect(afterClaim.qtyClaimed, 2);
+
+    await repo.adminCompleteClaim(afterClaim.id);
+    final completed = (await repo.getMyClaims('demo-beneficiary'))
+        .firstWhere((c) => c.id == afterClaim.id);
+    expect(completed.status, ClaimStatus.pickedUp);
+    final afterListing =
+        (await repo.getListings()).firstWhere((l) => l.id == 'list-1');
+    expect(afterListing.remainingQty, beforeListing.remainingQty - 2);
+
+    // 3. UTC pickup timestamps convert accurately to local time
+    final utcEnd = DateTime.now().toUtc().add(const Duration(hours: 3));
+    final parsed = FoodListing.fromJson({
+      'id': 'tz-1',
+      'restaurant_id': 'rest-1',
+      'title': 'وجبة',
+      'quantity': 5,
+      'remaining_qty': 5,
+      'pickup_start': DateTime.now().toUtc().toIso8601String(),
+      'pickup_end': utcEnd.toIso8601String(),
+      'expires_at': utcEnd.toIso8601String(),
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    expect(parsed.pickupEnd.isUtc, false);
+    final diffMinutes = parsed.pickupEnd.difference(DateTime.now()).inMinutes;
+    expect(diffMinutes, inInclusiveRange(178, 181));
+  });
 }
