@@ -1,12 +1,26 @@
-// Supabase Edge Function (Free Tier) — TelegramNotifier for Zad Admin Alerts
-// Deploy with: supabase functions deploy telegram-notify
-// Set secrets:
-//   supabase secrets set TELEGRAM_BOT_TOKEN=your_bot_token
-//   supabase secrets set TELEGRAM_CHAT_ID=your_admin_chat_id
+// Supabase Edge Function (Free Tier) — TelegramNotifier for Zaad Admin Alerts
+// Set in Edge Functions -> Secrets:
+//   TELEGRAM_BOT_TOKEN = your BotFather token
+//   TELEGRAM_CHAT_ID   = your Telegram user or group ID
 
-import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+};
 
-serve(async (req) => {
+function escapeHtml(input: string): string {
+  return String(input ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
   try {
     const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
     const chatId = Deno.env.get("TELEGRAM_CHAT_ID");
@@ -14,15 +28,21 @@ serve(async (req) => {
     if (!botToken || !chatId) {
       return new Response(
         JSON.stringify({ ok: false, error: "Missing Telegram secrets" }),
-        { status: 400, headers: { "Content-Type": "application/json" } }
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
       );
     }
 
     const payload = await req.json();
-    const { event = "alert", title = "Zad Alert", message = "" } = payload;
+    const event = escapeHtml(payload?.event ?? "alert");
+    const title = escapeHtml(payload?.title ?? "Zaad Alert");
+    const message = escapeHtml(payload?.message ?? "");
 
-    const text = `🌿 *زاد (Zad) — ${title}*\n` +
-      `📌 النوع: \`${event}\`\n` +
+    const text =
+      `🌿 <b>Zaad (زاد) — ${title}</b>\n` +
+      `📌 <code>${event}</code>\n\n` +
       `${message}`;
 
     const tgRes = await fetch(
@@ -33,7 +53,7 @@ serve(async (req) => {
         body: JSON.stringify({
           chat_id: chatId,
           text,
-          parse_mode: "Markdown",
+          parse_mode: "HTML",
         }),
       }
     );
@@ -41,12 +61,12 @@ serve(async (req) => {
     const data = await tgRes.json();
     return new Response(JSON.stringify(data), {
       status: tgRes.ok ? 200 : 500,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
     return new Response(JSON.stringify({ ok: false, error: String(err) }), {
       status: 500,
-      headers: { "Content-Type": "application/json" },
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
 });
