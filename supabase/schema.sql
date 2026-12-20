@@ -393,37 +393,51 @@ RETURNS BOOLEAN LANGUAGE sql SECURITY DEFINER STABLE AS $$
 $$;
 
 -- Profiles: users read/update own profile; admins manage all; donors CANNOT see beneficiary profiles
+DROP POLICY IF EXISTS "Users view own profile" ON public.profiles;
 CREATE POLICY "Users view own profile" ON public.profiles FOR SELECT USING (id = auth.uid() OR public.is_admin());
+DROP POLICY IF EXISTS "Users insert own profile" ON public.profiles;
 CREATE POLICY "Users insert own profile" ON public.profiles FOR INSERT WITH CHECK (id = auth.uid());
+DROP POLICY IF EXISTS "Users update own profile" ON public.profiles;
 CREATE POLICY "Users update own profile" ON public.profiles FOR UPDATE USING (id = auth.uid() OR public.is_admin());
 
 -- Restaurants: anyone reads active restaurants; owners manage own; admins manage all
+DROP POLICY IF EXISTS "Read active restaurants" ON public.restaurants;
 CREATE POLICY "Read active restaurants" ON public.restaurants FOR SELECT USING (is_active = TRUE OR user_id = auth.uid() OR public.is_admin());
+DROP POLICY IF EXISTS "Donors insert own restaurant" ON public.restaurants;
 CREATE POLICY "Donors insert own restaurant" ON public.restaurants FOR INSERT WITH CHECK (user_id = auth.uid());
+DROP POLICY IF EXISTS "Donors update own restaurant" ON public.restaurants;
 CREATE POLICY "Donors update own restaurant" ON public.restaurants FOR UPDATE USING (user_id = auth.uid() OR public.is_admin());
 
 -- Listings: anyone reads active/available; donors manage own restaurant listings
+DROP POLICY IF EXISTS "Read available listings" ON public.food_listings;
 CREATE POLICY "Read available listings" ON public.food_listings FOR SELECT USING (
   status = 'available' OR public.is_admin() OR
   EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.user_id = auth.uid()) OR
   EXISTS (SELECT 1 FROM public.claims c WHERE c.listing_id = id AND c.user_id = auth.uid())
 );
+DROP POLICY IF EXISTS "Donors create listings" ON public.food_listings;
 CREATE POLICY "Donors create listings" ON public.food_listings FOR INSERT WITH CHECK (
   EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.user_id = auth.uid() AND r.is_active = TRUE)
 );
+DROP POLICY IF EXISTS "Donors update own listings" ON public.food_listings;
 CREATE POLICY "Donors update own listings" ON public.food_listings FOR UPDATE USING (
   public.is_admin() OR EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.user_id = auth.uid())
 );
 
 -- Claims: ONLY the beneficiary/proxy or admin reads full claim rows (donors verify via verify_qr_claim RPC!)
+DROP POLICY IF EXISTS "Users read own claims" ON public.claims;
 CREATE POLICY "Users read own claims" ON public.claims FOR SELECT USING (user_id = auth.uid() OR public.is_admin());
 
 -- Reports: reporter creates & views own; admin manages all
+DROP POLICY IF EXISTS "Users create reports" ON public.reports;
 CREATE POLICY "Users create reports" ON public.reports FOR INSERT WITH CHECK (reporter_id = auth.uid());
+DROP POLICY IF EXISTS "Read own or admin reports" ON public.reports;
 CREATE POLICY "Read own or admin reports" ON public.reports FOR SELECT USING (reporter_id = auth.uid() OR public.is_admin());
+DROP POLICY IF EXISTS "Admin update reports" ON public.reports;
 CREATE POLICY "Admin update reports" ON public.reports FOR UPDATE USING (public.is_admin());
 
 -- Notifications: own notifications only
+DROP POLICY IF EXISTS "Users manage own notifications" ON public.notifications;
 CREATE POLICY "Users manage own notifications" ON public.notifications FOR ALL USING (user_id = auth.uid());
 
 -- Storage Bucket for compressed food photos (run once)
@@ -431,7 +445,9 @@ INSERT INTO storage.buckets (id, name, public)
 VALUES ('food-photos', 'food-photos', TRUE)
 ON CONFLICT (id) DO NOTHING;
 
+DROP POLICY IF EXISTS "Public view food photos" ON storage.objects;
 CREATE POLICY "Public view food photos" ON storage.objects FOR SELECT USING (bucket_id = 'food-photos');
+DROP POLICY IF EXISTS "Authenticated upload food photos" ON storage.objects;
 CREATE POLICY "Authenticated upload food photos" ON storage.objects FOR INSERT WITH CHECK (bucket_id = 'food-photos' AND auth.role() = 'authenticated');
 
 -- ============================================================================
@@ -468,14 +484,20 @@ CREATE TABLE IF NOT EXISTS public.iban_donations (
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.iban_donations ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Anyone reads settings" ON public.app_settings;
 CREATE POLICY "Anyone reads settings" ON public.app_settings FOR SELECT USING (TRUE);
+DROP POLICY IF EXISTS "Admin updates settings" ON public.app_settings;
 CREATE POLICY "Admin updates settings" ON public.app_settings FOR ALL USING (public.is_admin());
 
+DROP POLICY IF EXISTS "Users create iban donations" ON public.iban_donations;
 CREATE POLICY "Users create iban donations" ON public.iban_donations FOR INSERT WITH CHECK (donor_user_id = auth.uid());
+DROP POLICY IF EXISTS "Users read own or admin reads all iban donations" ON public.iban_donations;
 CREATE POLICY "Users read own or admin reads all iban donations" ON public.iban_donations FOR SELECT USING (donor_user_id = auth.uid() OR public.is_admin());
+DROP POLICY IF EXISTS "Admin updates iban donations" ON public.iban_donations;
 CREATE POLICY "Admin updates iban donations" ON public.iban_donations FOR UPDATE USING (public.is_admin());
 
 -- Allow donors to view anonymized claims for their own restaurant's donation history
+DROP POLICY IF EXISTS "Donors read anonymized own restaurant claims" ON public.claims;
 CREATE POLICY "Donors read anonymized own restaurant claims" ON public.claims FOR SELECT USING (
   EXISTS (
     SELECT 1 FROM public.food_listings fl
@@ -530,11 +552,19 @@ CREATE TABLE IF NOT EXISTS public.campaign_contributions (
 ALTER TABLE public.charity_campaigns ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.campaign_contributions ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Anyone reads campaigns" ON public.charity_campaigns;
 CREATE POLICY "Anyone reads campaigns" ON public.charity_campaigns FOR SELECT USING (TRUE);
+DROP POLICY IF EXISTS "Admin manages campaigns" ON public.charity_campaigns;
 CREATE POLICY "Admin manages campaigns" ON public.charity_campaigns FOR ALL USING (public.is_admin());
 
+DROP POLICY IF EXISTS "Users create contributions" ON public.campaign_contributions;
 CREATE POLICY "Users create contributions" ON public.campaign_contributions FOR INSERT WITH CHECK (donor_user_id = auth.uid());
+DROP POLICY IF EXISTS "Read confirmed or own or admin contributions" ON public.campaign_contributions;
 CREATE POLICY "Read confirmed or own or admin contributions" ON public.campaign_contributions FOR SELECT USING (
   status = 'confirmed' OR donor_user_id = auth.uid() OR public.is_admin()
 );
+DROP POLICY IF EXISTS "Admin updates contributions" ON public.campaign_contributions;
 CREATE POLICY "Admin updates contributions" ON public.campaign_contributions FOR UPDATE USING (public.is_admin());
+
+-- Force Supabase PostgREST API to reload schema cache immediately
+NOTIFY pgrst, 'reload schema';
