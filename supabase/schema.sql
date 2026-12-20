@@ -386,10 +386,28 @@ ALTER TABLE public.claims ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
--- Helper to check admin role
+-- Helper to check admin role (SECURITY DEFINER avoids RLS recursion)
 CREATE OR REPLACE FUNCTION public.is_admin()
 RETURNS BOOLEAN LANGUAGE sql SECURITY DEFINER STABLE AS $$
   SELECT EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin');
+$$;
+
+-- Helpers to avoid RLS circular recursion between food_listings <-> claims
+CREATE OR REPLACE FUNCTION public.user_has_claim_on_listing(p_listing_id UUID)
+RETURNS BOOLEAN LANGUAGE sql SECURITY DEFINER STABLE AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.claims c
+    WHERE c.listing_id = p_listing_id AND c.user_id = auth.uid()
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.donor_owns_listing(p_listing_id UUID)
+RETURNS BOOLEAN LANGUAGE sql SECURITY DEFINER STABLE AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.food_listings fl
+    JOIN public.restaurants r ON r.id = fl.restaurant_id
+    WHERE fl.id = p_listing_id AND r.user_id = auth.uid()
+  );
 $$;
 
 -- Profiles: users read/update own profile; admins manage all; donors CANNOT see beneficiary profiles
@@ -413,7 +431,7 @@ DROP POLICY IF EXISTS "Read available listings" ON public.food_listings;
 CREATE POLICY "Read available listings" ON public.food_listings FOR SELECT USING (
   status = 'available' OR public.is_admin() OR
   EXISTS (SELECT 1 FROM public.restaurants r WHERE r.id = restaurant_id AND r.user_id = auth.uid()) OR
-  EXISTS (SELECT 1 FROM public.claims c WHERE c.listing_id = id AND c.user_id = auth.uid())
+  public.user_has_claim_on_listing(id)
 );
 DROP POLICY IF EXISTS "Donors create listings" ON public.food_listings;
 CREATE POLICY "Donors create listings" ON public.food_listings FOR INSERT WITH CHECK (
@@ -499,11 +517,7 @@ CREATE POLICY "Admin updates iban donations" ON public.iban_donations FOR UPDATE
 -- Allow donors to view anonymized claims for their own restaurant's donation history
 DROP POLICY IF EXISTS "Donors read anonymized own restaurant claims" ON public.claims;
 CREATE POLICY "Donors read anonymized own restaurant claims" ON public.claims FOR SELECT USING (
-  EXISTS (
-    SELECT 1 FROM public.food_listings fl
-    JOIN public.restaurants r ON r.id = fl.restaurant_id
-    WHERE fl.id = listing_id AND r.user_id = auth.uid()
-  )
+  public.donor_owns_listing(listing_id)
 );
 
 -- ============================================================================
@@ -575,6 +589,8 @@ GRANT SELECT ON public.food_listings, public.restaurants, public.charity_campaig
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authenticated;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.user_has_claim_on_listing(UUID) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.donor_owns_listing(UUID) TO anon, authenticated;
 
 -- Force Supabase PostgREST API to reload schema cache immediately
 NOTIFY pgrst, 'reload schema';
