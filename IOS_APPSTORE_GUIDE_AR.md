@@ -3,14 +3,14 @@
 ## 1. في حساب Apple Developer & App Store Connect (مرة واحدة فقط)
 1. ادخل على [Apple Developer Identifiers](https://developer.apple.com/account/resources/identifiers/list) ← **`+`** ← اختر **App IDs** ← **App**:
    - **Description:** `Zaad`
-   - **Bundle ID (Explicit):** `com.zaad.app`
+   - **Bundle ID (Explicit):** `com.zaad27.app`
    - فعّل صلاحية **Push Notifications** (اختياري) ثم **Register**.
-2. من **Profiles** ← **`+`** ← اختر **App Store Connect** ← اختر `com.zaad.app` ← اختر شهادة **Apple Distribution** الموجودة لديك ← سمّه `Zaad AppStore` وحمّل ملف `.mobileprovision`.
+2. من **Profiles** ← **`+`** ← اختر **App Store Connect** ← اختر `com.zaad27.app` ← اختر شهادة **Apple Distribution** الموجودة لديك ← سمّه `Zaad AppStore` وحمّل ملف `.mobileprovision`.
 3. ادخل على [App Store Connect](https://appstoreconnect.apple.com) ← **My Apps** ← **`+`** ← **New App**:
    - **Platform:** iOS
    - **Name:** `Zaad`
-   - **Bundle ID:** `com.zaad.app`
-   - **SKU:** `com.zaad.app`
+   - **Bundle ID:** `com.zaad27.app`
+   - **SKU:** `com.zaad27.app`
 
 ---
 
@@ -21,7 +21,7 @@
    git branch -M main
    git push -u origin main
    ```
-2. في مستودع GitHub اذهب إلى **Settings → Secrets and variables → Actions → New repository secret** وأضف الـ 6 مفاتيح التالية (يمكنك إعادة استخدام شهادة التوزيع ومفتاح API من تطبيقك السابق، والجديد فقط هو ملف البروفايل لـ `com.zaad.app`):
+2. في مستودع GitHub اذهب إلى **Settings → Secrets and variables → Actions → New repository secret** وأضف الـ 6 مفاتيح التالية (يمكنك إعادة استخدام شهادة التوزيع ومفتاح API من تطبيقك السابق، والجديد فقط هو ملف البروفايل لـ `com.zaad27.app`):
    - `IOS_DIST_CERT_BASE64`: ملف شهادة `.p12` محوّل إلى Base64
    - `IOS_DIST_CERT_PASSWORD`: كلمة سر ملف `.p12`
    - `IOS_PROVISION_PROFILE_BASE64`: ملف `Zaad_AppStore.mobileprovision` محوّل إلى Base64

@@ -1,4 +1,4 @@
-package com.zaad.app
+package com.zaad27.app
 
 import io.flutter.embedding.android.FlutterActivity
 
