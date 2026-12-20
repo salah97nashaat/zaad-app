@@ -35,8 +35,10 @@ jobs:
           PP_PATH=$RUNNER_TEMP/build_pp.mobileprovision
           KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
 
-          echo -n "$DIST_CERT_BASE64" | base64 --decode -o "$CERTIFICATE_PATH"
-          echo -n "$PROVISION_PROFILE_BASE64" | base64 --decode -o "$PP_PATH"
+          printf '%s' "$DIST_CERT_BASE64" | tr -d '[:space:]' | base64 --decode > "$CERTIFICATE_PATH"
+          printf '%s' "$PROVISION_PROFILE_BASE64" | tr -d '[:space:]' | base64 --decode > "$PP_PATH"
+
+          echo "Cert bytes: $(wc -c < "$CERTIFICATE_PATH"), Profile bytes: $(wc -c < "$PP_PATH")"
 
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
@@ -46,9 +48,11 @@ jobs:
           security list-keychain -d user -s "$KEYCHAIN_PATH"
 
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" /dev/stdin <<< $(security cms -D -i "$PP_PATH"))
-          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c "Print Name" /dev/stdin <<< $(security cms -D -i "$PP_PATH"))
-          TEAM_ID=$(/usr/libexec/PlistBuddy -c "Print TeamIdentifier:0" /dev/stdin <<< $(security cms -D -i "$PP_PATH"))
+          PLIST_PATH=$RUNNER_TEMP/pp.plist
+          security cms -D -i "$PP_PATH" > "$PLIST_PATH"
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" "$PLIST_PATH")
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c "Print Name" "$PLIST_PATH")
+          TEAM_ID=$(/usr/libexec/PlistBuddy -c "Print TeamIdentifier:0" "$PLIST_PATH")
 
           cp "$PP_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/"$PROFILE_UUID".mobileprovision
 
@@ -138,7 +142,7 @@ jobs:
           API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         run: |
           mkdir -p ~/.appstoreconnect/private_keys
-          echo -n "$API_KEY_BASE64" | base64 --decode -o ~/.appstoreconnect/private_keys/AuthKey_${API_KEY_ID}.p8
+          printf '%s' "$API_KEY_BASE64" | tr -d '[:space:]' | base64 --decode > ~/.appstoreconnect/private_keys/AuthKey_${API_KEY_ID}.p8
           IPA_FILE=$(ls build/ios/ipa/*.ipa | head -n 1)
           echo "Uploading $IPA_FILE ..."
           xcrun altool --upload-app \
