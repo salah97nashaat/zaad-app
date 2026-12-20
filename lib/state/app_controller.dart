@@ -69,14 +69,24 @@ class AppController extends ChangeNotifier {
     return max(0, total - weeklyUsedQuota);
   }
 
+  Future<T> _safe<T>(Future<T> Function() task, T fallback) async {
+    try {
+      return await task().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      return fallback;
+    }
+  }
+
   Future<void> bootstrap() async {
-    await RealtimeNotificationService.init();
-    await repo.init();
+    await _safe(() => RealtimeNotificationService.init(), null);
+    await _safe(() => repo.init(), null);
     final prefs = await SharedPreferences.getInstance();
     onboardingDone = prefs.getBool(_kOnboardingKey) ?? false;
     languageCode = prefs.getString(_kLangKey) ?? 'ar';
     try {
-      currentUser = await repo.restoreSession();
+      currentUser = await repo
+          .restoreSession()
+          .timeout(const Duration(seconds: 10));
       if (currentUser != null) {
         languageCode = currentUser!.language;
         await refreshAll();
@@ -142,12 +152,8 @@ class AppController extends ChangeNotifier {
   Future<void> enterGuestMode() async {
     isGuest = true;
     onboardingDone = true;
-    listings = await repo.getListings();
-    restaurants = await repo.getRestaurants();
-    campaigns = await repo.getCampaigns();
-    allCampaignContributions = await repo.getCampaignContributions();
-    ibanConfig = await repo.getIbanConfig();
     notifyListeners();
+    await refreshAll();
   }
 
   void exitGuestMode() {
@@ -278,36 +284,65 @@ class AppController extends ChangeNotifier {
     final user = currentUser;
     if (user == null) {
       if (isGuest) {
-        listings = await repo.getListings();
-        restaurants = await repo.getRestaurants();
-        campaigns = await repo.getCampaigns();
-        allCampaignContributions = await repo.getCampaignContributions();
-        ibanConfig = await repo.getIbanConfig();
+        await Future.wait([
+          _safe(() => repo.getListings(), listings).then((v) => listings = v),
+          _safe(() => repo.getRestaurants(), restaurants)
+              .then((v) => restaurants = v),
+          _safe(() => repo.getCampaigns(), campaigns)
+              .then((v) => campaigns = v),
+          _safe(() => repo.getCampaignContributions(), allCampaignContributions)
+              .then((v) => allCampaignContributions = v),
+          _safe(() => repo.getIbanConfig(), ibanConfig)
+              .then((v) => ibanConfig = v),
+        ]);
         notifyListeners();
       }
       return;
     }
-    listings = await repo.getListings();
-    restaurants = await repo.getRestaurants();
-    notifications = await repo.getNotifications(user.id);
-    ibanConfig = await repo.getIbanConfig();
-    myIbanDonations = await repo.getIbanDonations(userId: user.id);
-    campaigns = await repo.getCampaigns();
-    allCampaignContributions = await repo.getCampaignContributions();
+
+    final tasks = <Future<void>>[
+      _safe(() => repo.getListings(), listings).then((v) => listings = v),
+      _safe(() => repo.getRestaurants(), restaurants)
+          .then((v) => restaurants = v),
+      _safe(() => repo.getNotifications(user.id), notifications)
+          .then((v) => notifications = v),
+      _safe(() => repo.getIbanConfig(), ibanConfig).then((v) => ibanConfig = v),
+      _safe(() => repo.getIbanDonations(userId: user.id), myIbanDonations)
+          .then((v) => myIbanDonations = v),
+      _safe(() => repo.getCampaigns(), campaigns).then((v) => campaigns = v),
+      _safe(() => repo.getCampaignContributions(), allCampaignContributions)
+          .then((v) => allCampaignContributions = v),
+    ];
 
     if (user.role == UserRole.beneficiary || user.role == UserRole.proxy) {
-      myClaims = await repo.getMyClaims(user.id);
+      tasks.add(
+        _safe(() => repo.getMyClaims(user.id), myClaims)
+            .then((v) => myClaims = v),
+      );
     } else if (user.role == UserRole.donor) {
-      donorRestaurant = await repo.getRestaurantForDonor(user.id);
-      if (donorRestaurant != null) {
-        donorClaims = await repo.getClaimsForRestaurant(donorRestaurant!.id);
-      }
+      tasks.add(
+        _safe(() => repo.getRestaurantForDonor(user.id), donorRestaurant)
+            .then((r) async {
+          donorRestaurant = r;
+          if (r != null) {
+            donorClaims = await _safe(
+              () => repo.getClaimsForRestaurant(r.id),
+              donorClaims,
+            );
+          }
+        }),
+      );
     } else if (user.role == UserRole.admin) {
-      allUsers = await repo.getAllUsers();
-      reports = await repo.getReports();
-      allClaims = await repo.getAllClaims();
-      allIbanDonations = await repo.getIbanDonations();
+      tasks.addAll([
+        _safe(() => repo.getAllUsers(), allUsers).then((v) => allUsers = v),
+        _safe(() => repo.getReports(), reports).then((v) => reports = v),
+        _safe(() => repo.getAllClaims(), allClaims).then((v) => allClaims = v),
+        _safe(() => repo.getIbanDonations(), allIbanDonations)
+            .then((v) => allIbanDonations = v),
+      ]);
     }
+
+    await Future.wait(tasks);
     notifyListeners();
   }
 
