@@ -566,5 +566,15 @@ CREATE POLICY "Read confirmed or own or admin contributions" ON public.campaign_
 DROP POLICY IF EXISTS "Admin updates contributions" ON public.campaign_contributions;
 CREATE POLICY "Admin updates contributions" ON public.campaign_contributions FOR UPDATE USING (public.is_admin());
 
+-- ============================================================================
+-- 7. ROLE GRANTS FOR SUPABASE API (RLS policies enforce row-level security)
+-- ============================================================================
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT SELECT ON public.food_listings, public.restaurants, public.charity_campaigns, public.campaign_contributions, public.app_settings TO anon;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO anon, authenticated;
+
 -- Force Supabase PostgREST API to reload schema cache immediately
 NOTIFY pgrst, 'reload schema';

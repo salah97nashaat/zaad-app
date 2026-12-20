@@ -75,10 +75,14 @@ class AppController extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     onboardingDone = prefs.getBool(_kOnboardingKey) ?? false;
     languageCode = prefs.getString(_kLangKey) ?? 'ar';
-    currentUser = await repo.restoreSession();
-    if (currentUser != null) {
-      languageCode = currentUser!.language;
-      await refreshAll();
+    try {
+      currentUser = await repo.restoreSession();
+      if (currentUser != null) {
+        languageCode = currentUser!.language;
+        await refreshAll();
+      }
+    } catch (_) {
+      currentUser = null;
     }
     _tryFetchLocation();
     initialized = true;
