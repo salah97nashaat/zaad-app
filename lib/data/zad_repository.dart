@@ -15,6 +15,64 @@ class ZadException implements Exception {
   String toString() => code;
 }
 
+/// Converts Arabic-Indic (٠-٩) and Persian (۰-۹) numerals to standard ASCII 0-9.
+String arabicToAsciiDigits(String input) {
+  const arabic = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  const persian = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+  var out = input;
+  for (var i = 0; i < 10; i++) {
+    out = out.replaceAll(arabic[i], '$i').replaceAll(persian[i], '$i');
+  }
+  return out;
+}
+
+/// Normalizes any phone input (Arabic/Persian/English digits, spaces, leading 0)
+/// into a consistent E.164-like string such as `+905342595593`.
+String normalizePhoneNumber(String raw, {String? countryCode}) {
+  final ascii = arabicToAsciiDigits(raw).trim();
+  if (ascii.contains('@')) return ascii.toLowerCase();
+
+  var cleaned = ascii.replaceAll(RegExp(r'[\s\-\(\)]+'), '');
+  if (cleaned.startsWith('00')) {
+    cleaned = '+${cleaned.substring(2)}';
+  }
+
+  if (cleaned.startsWith('+')) {
+    var digits = cleaned.replaceAll(RegExp(r'[^0-9]'), '');
+    if (countryCode != null && countryCode.trim().isNotEmpty) {
+      final ccDigits =
+          arabicToAsciiDigits(countryCode).replaceAll(RegExp(r'[^0-9]'), '');
+      if (ccDigits.isNotEmpty && digits.startsWith('${ccDigits}0')) {
+        var rest = digits.substring(ccDigits.length);
+        while (rest.startsWith('0')) {
+          rest = rest.substring(1);
+        }
+        digits = '$ccDigits$rest';
+      }
+    }
+    return digits.isEmpty ? '' : '+$digits';
+  }
+
+  var localDigits = cleaned.replaceAll(RegExp(r'[^0-9]'), '');
+  if (countryCode != null && countryCode.trim().isNotEmpty) {
+    final ccDigits =
+        arabicToAsciiDigits(countryCode).replaceAll(RegExp(r'[^0-9]'), '');
+    // Strip leading local zero (e.g. 0534... -> 534...) when combining with +90
+    while (localDigits.startsWith('0')) {
+      localDigits = localDigits.substring(1);
+    }
+    // Avoid duplicating country code if user pasted full number without '+'
+    if (ccDigits.isNotEmpty &&
+        localDigits.startsWith(ccDigits) &&
+        localDigits.length >= ccDigits.length + 7) {
+      return '+$localDigits';
+    }
+    return '+$ccDigits$localDigits';
+  }
+
+  return localDigits;
+}
+
 abstract class ZadRepository {
   bool get isDemoMode;
 
@@ -815,9 +873,11 @@ class LocalDemoZadRepository implements ZadRepository {
     required String email,
     required String password,
   }) async {
-    final normalized = email.trim().toLowerCase();
+    final normalized = normalizePhoneNumber(email);
     final match = _users.where(
-      (u) => u.email.toLowerCase() == normalized || u.phone == email.trim(),
+      (u) =>
+          u.email.toLowerCase() == normalized ||
+          normalizePhoneNumber(u.phone) == normalized,
     );
     if (match.isEmpty) {
       throw ZadException('INVALID_CREDENTIALS');
@@ -840,9 +900,9 @@ class LocalDemoZadRepository implements ZadRepository {
     double? restaurantLat,
     double? restaurantLng,
   }) async {
-    final normalizedPhone = phone.trim().replaceAll(RegExp(r'\s+'), '');
+    final normalizedPhone = normalizePhoneNumber(phone);
     if (_users.any((u) =>
-        u.phone.replaceAll(RegExp(r'\s+'), '') == normalizedPhone)) {
+        normalizePhoneNumber(u.phone) == normalizedPhone)) {
       throw ZadException('PHONE_ALREADY_EXISTS');
     }
 
@@ -1776,9 +1836,9 @@ class SupabaseZadRepository implements ZadRepository {
   }
 
   String _phoneToAuthEmail(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.contains('@')) return trimmed.toLowerCase();
-    final digits = trimmed.replaceAll(RegExp(r'[^0-9]'), '');
+    final normalized = normalizePhoneNumber(raw);
+    if (normalized.contains('@')) return normalized.toLowerCase();
+    final digits = normalized.replaceAll(RegExp(r'[^0-9]'), '');
     return 'p$digits@zad.local';
   }
 
@@ -1810,9 +1870,15 @@ class SupabaseZadRepository implements ZadRepository {
     double? restaurantLat,
     double? restaurantLng,
   }) async {
+    final normalizedPhone = normalizePhoneNumber(phone);
+    final digitsOnly = normalizedPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digitsOnly.length < 8) {
+      throw ZadException('INVALID_PHONE');
+    }
+
     final authEmail = email.trim().isNotEmpty
         ? email.trim().toLowerCase()
-        : _phoneToAuthEmail(phone);
+        : _phoneToAuthEmail(normalizedPhone);
     final AuthResponse res;
     try {
       res = await _db.auth.signUp(
@@ -1820,19 +1886,26 @@ class SupabaseZadRepository implements ZadRepository {
         password: password,
       );
     } on AuthException catch (e) {
-      if (e.message.toLowerCase().contains('already registered')) {
+      final lower = e.message.toLowerCase();
+      if (lower.contains('already registered') ||
+          lower.contains('already exists')) {
         throw ZadException('PHONE_ALREADY_EXISTS');
       }
       throw ZadException(e.message);
     }
     final uid = res.user?.id;
     if (uid == null) throw ZadException('REGISTER_FAILED');
+    if (res.session == null) {
+      throw ZadException(
+        'يرجى تعطيل Confirm email في Supabase (Authentication -> Sign In / Providers) ثم حفظ التغييرات.',
+      );
+    }
 
     final verifyCode = '${100000 + Random().nextInt(900000)}';
     final profileData = {
       'id': uid,
       'name': name.trim(),
-      'phone': phone.trim(),
+      'phone': normalizedPhone,
       'email': email.trim().toLowerCase(),
       'role': role.name,
       'district': district.trim(),
@@ -1921,19 +1994,25 @@ class SupabaseZadRepository implements ZadRepository {
     required String userId,
     required String newPhone,
   }) async {
+    final normalized = normalizePhoneNumber(newPhone);
     final newCode = '${100000 + Random().nextInt(900000)}';
-    final data = await _db
-        .from('profiles')
-        .update({
-          'phone': newPhone.trim(),
-          'phone_verified': false,
-          'is_verified': false,
-          'phone_verification_code': newCode,
-        })
-        .eq('id', userId)
-        .select()
-        .single();
-    return ZadUser.fromJson(data);
+    try {
+      final data = await _db
+          .from('profiles')
+          .update({
+            'phone': normalized,
+            'phone_verified': false,
+            'is_verified': false,
+            'phone_verification_code': newCode,
+          })
+          .eq('id', userId)
+          .select()
+          .single();
+      return ZadUser.fromJson(data);
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') throw ZadException('PHONE_ALREADY_EXISTS');
+      throw ZadException(e.message);
+    }
   }
 
   @override

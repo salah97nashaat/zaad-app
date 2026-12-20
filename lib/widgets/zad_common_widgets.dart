@@ -224,6 +224,9 @@ String formatCountdown(DateTime target, AppStrings s) {
 String friendlyError(Object err, AppStrings s) {
   final msg = err.toString();
   if (msg.contains('PHONE_ALREADY_EXISTS')) return s.t('err_phone_exists');
+  if (msg.contains('INVALID_PHONE')) {
+    return 'رقم الهاتف غير صالح، يرجى كتابته بشكل صحيح.';
+  }
   if (msg.contains('PHONE_NOT_VERIFIED')) return s.t('err_phone_not_verified');
   if (msg.contains('DAILY_QUOTA_EXCEEDED')) return s.t('err_daily_quota');
   if (msg.contains('WEEKLY_QUOTA_EXCEEDED')) return s.t('err_quota');

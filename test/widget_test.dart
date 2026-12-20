@@ -293,4 +293,34 @@ void main() {
       false,
     );
   });
+
+  test('Arabic/Persian numerals and leading zeros normalize to distinct E.164 phone numbers', () async {
+    final p1 = normalizePhoneNumber('٠٥٣٤٢٥٩٥٥٩٣', countryCode: '+90');
+    final p2 = normalizePhoneNumber('٠٥٣٣٩٩٩٨٨٧٧', countryCode: '+90');
+    final p3 = normalizePhoneNumber('0534 259 5593', countryCode: '+90');
+    final p4 = normalizePhoneNumber('+90٠٥٣٤٢٥٩٥٥٩٣', countryCode: '+90');
+
+    expect(p1, '+905342595593');
+    expect(p2, '+905339998877');
+    expect(p1 == p2, false);
+    expect(p3, '+905342595593');
+    expect(p4, '+905342595593');
+
+    final repo = LocalDemoZadRepository();
+    await repo.init();
+    final u1 = await repo.register(
+      name: 'مستخدم 1',
+      phone: p1,
+      password: 'password123',
+      role: UserRole.beneficiary,
+    );
+    final u2 = await repo.register(
+      name: 'مستخدم 2',
+      phone: p2,
+      password: 'password123',
+      role: UserRole.beneficiary,
+    );
+    expect(u1.phone, '+905342595593');
+    expect(u2.phone, '+905339998877');
+  });
 }

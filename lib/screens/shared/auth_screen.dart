@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/zad_repository.dart';
 import '../../models/zad_models.dart';
 import '../../services/location_service.dart';
 import '../../state/app_controller.dart';
@@ -81,7 +82,7 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       final rawPhone = _phoneCtrl.text.trim();
       final fullPhone =
-          rawPhone.startsWith('+') ? rawPhone : '$_countryCode$rawPhone';
+          normalizePhoneNumber(rawPhone, countryCode: _countryCode);
       if (_isRegister) {
         await widget.controller.register(
           name: _nameCtrl.text,
@@ -98,7 +99,7 @@ class _AuthScreenState extends State<AuthScreen> {
           restaurantLng: _restLng,
         );
       } else {
-        await widget.controller.login(rawPhone, _passwordCtrl.text);
+        await widget.controller.login(fullPhone, _passwordCtrl.text);
       }
     } catch (e) {
       if (!mounted) return;
@@ -361,42 +362,40 @@ class _AuthScreenState extends State<AuthScreen> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (_isRegister) ...[
-                              SizedBox(
-                                width: 96,
-                                child: DropdownButtonFormField<String>(
-                                  initialValue: _countryCode,
-                                  decoration: const InputDecoration(
-                                    contentPadding: EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 14),
-                                  ),
-                                  items: const [
-                                    DropdownMenuItem(
-                                        value: '+90', child: Text('+90')),
-                                    DropdownMenuItem(
-                                        value: '+963', child: Text('+963')),
-                                    DropdownMenuItem(
-                                        value: '+966', child: Text('+966')),
-                                    DropdownMenuItem(
-                                        value: '+962', child: Text('+962')),
-                                    DropdownMenuItem(
-                                        value: '+971', child: Text('+971')),
-                                    DropdownMenuItem(
-                                        value: '+20', child: Text('+20')),
-                                    DropdownMenuItem(
-                                        value: '+961', child: Text('+961')),
-                                    DropdownMenuItem(
-                                        value: '+964', child: Text('+964')),
-                                  ],
-                                  onChanged: (v) {
-                                    if (v != null) {
-                                      setState(() => _countryCode = v);
-                                    }
-                                  },
+                            SizedBox(
+                              width: 96,
+                              child: DropdownButtonFormField<String>(
+                                initialValue: _countryCode,
+                                decoration: const InputDecoration(
+                                  contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 14),
                                 ),
+                                items: const [
+                                  DropdownMenuItem(
+                                      value: '+90', child: Text('+90')),
+                                  DropdownMenuItem(
+                                      value: '+963', child: Text('+963')),
+                                  DropdownMenuItem(
+                                      value: '+966', child: Text('+966')),
+                                  DropdownMenuItem(
+                                      value: '+962', child: Text('+962')),
+                                  DropdownMenuItem(
+                                      value: '+971', child: Text('+971')),
+                                  DropdownMenuItem(
+                                      value: '+20', child: Text('+20')),
+                                  DropdownMenuItem(
+                                      value: '+961', child: Text('+961')),
+                                  DropdownMenuItem(
+                                      value: '+964', child: Text('+964')),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setState(() => _countryCode = v);
+                                  }
+                                },
                               ),
-                              const SizedBox(width: 8),
-                            ],
+                            ),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: TextFormField(
                                 controller: _phoneCtrl,
@@ -407,7 +406,12 @@ class _AuthScreenState extends State<AuthScreen> {
                                       const Icon(Icons.phone_outlined),
                                 ),
                                 validator: (v) {
-                                  if (v == null || v.trim().length < 7) {
+                                  final ascii =
+                                      arabicToAsciiDigits(v ?? '').trim();
+                                  if (ascii.contains('@')) return null;
+                                  final digits =
+                                      ascii.replaceAll(RegExp(r'[^0-9]'), '');
+                                  if (digits.length < 7) {
                                     return '7+';
                                   }
                                   return null;
