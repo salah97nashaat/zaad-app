@@ -231,7 +231,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'ملفك ناقص — حساب وسيط الخير غير موثّق بعد',
+                            s.t('proxy_incomplete_title'),
                             style: const TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 14,
@@ -243,7 +243,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'لتوثيق حسابك كوسيط / فاعل خير ورفع رصيدك إلى 70 حصة أسبوعياً، تواصل معنا عبر واتساب للتحقق من بياناتك وتفعيل الحساب.',
+                      s.t('proxy_incomplete_body'),
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: ZadColors.textSecondary,
@@ -258,7 +258,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       onPressed: () =>
                           openAdminWhatsApp(context, widget.controller),
                       icon: const Icon(Icons.chat_rounded, size: 18),
-                      label: const Text('توثيق الحساب عبر واتساب'),
+                      label: Text(s.t('verify_proxy_whatsapp_btn')),
                     ),
                     const SizedBox(height: 6),
                     OutlinedButton.icon(

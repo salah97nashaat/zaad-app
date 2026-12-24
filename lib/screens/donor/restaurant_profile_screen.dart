@@ -216,7 +216,7 @@ class _RestaurantProfileScreenState extends State<RestaurantProfileScreen> {
                   TileLayer(
                     urlTemplate:
                         'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.zad.app',
+                    userAgentPackageName: 'com.zaad27.app',
                   ),
                   MarkerLayer(
                     markers: [

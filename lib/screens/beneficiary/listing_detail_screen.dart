@@ -1,7 +1,9 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/config/app_config.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/zad_models.dart';
@@ -48,10 +50,92 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   }
 
   Future<void> _openMaps() async {
+    final l = widget.listing;
+    final isDefaultFallback =
+        (l.lat - AppConfig.defaultLat).abs() < 0.0005 &&
+        (l.lng - AppConfig.defaultLng).abs() < 0.0005;
+    final query = isDefaultFallback &&
+            (l.restaurantAddress.trim().isNotEmpty ||
+                l.restaurantDistrict.trim().isNotEmpty)
+        ? Uri.encodeComponent(
+            '${l.restaurantName}, ${l.restaurantAddress}, ${l.restaurantDistrict}',
+          )
+        : '${l.lat},${l.lng}';
     final uri = Uri.parse(
-      'https://www.google.com/maps/search/?api=1&query=${widget.listing.lat},${widget.listing.lng}',
+      'https://www.google.com/maps/search/?api=1&query=$query',
     );
     await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  String _buildShareMessage(AppStrings s) {
+    final l = widget.listing;
+    final timeFmt = DateFormat('HH:mm');
+    final qty = formatListingRemaining(l, s);
+    return '🌿 ${s.t('app_name')}\n'
+        '🍽️ ${l.title}\n'
+        '🏪 ${l.restaurantName} (${l.restaurantDistrict})\n'
+        '📦 $qty\n'
+        '🕒 ${timeFmt.format(l.pickupStart)} - ${timeFmt.format(l.pickupEnd)}\n\n'
+        '📱 iOS: https://apps.apple.com/app/id6849937896\n'
+        '🤖 Android: https://play.google.com/store/apps/details?id=com.zaad27.app';
+  }
+
+  Future<void> _shareMeal() async {
+    final s = AppStrings.of(context);
+    final text = _buildShareMessage(s);
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                s.t('share_meal'),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1D9E53),
+                ),
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  final uri = Uri.parse(
+                    'https://wa.me/?text=${Uri.encodeComponent(text)}',
+                  );
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                },
+                icon: const Icon(Icons.chat_rounded),
+                label: Text(s.t('share_meal_whatsapp')),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: text));
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(s.t('meal_copied_share')),
+                        backgroundColor: ZadColors.success,
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.copy_rounded),
+                label: Text(s.t('copy_share_text')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmAndClaim(int amount) async {
@@ -231,6 +315,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       appBar: AppBar(
         title: Text(widget.listing.restaurantName),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.share_rounded, color: ZadColors.primary),
+            tooltip: s.t('share_meal'),
+            onPressed: _shareMeal,
+          ),
           IconButton(
             icon: const Icon(Icons.flag_outlined),
             tooltip: s.t('report_issue'),

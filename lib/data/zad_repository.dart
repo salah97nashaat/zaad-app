@@ -116,6 +116,7 @@ abstract class ZadRepository {
   Future<Restaurant> upsertRestaurant(Restaurant restaurant);
   Future<FoodListing> createListing(FoodListing listing);
   Future<void> closeListing(String listingId);
+  Future<void> extendListing(String listingId, Duration extra);
 
   Future<FoodClaim> claimListing({
     required String userId,
@@ -1154,6 +1155,26 @@ class LocalDemoZadRepository implements ZadRepository {
       _listings[idx] = _listings[idx].copyWith(
         remainingQty: 0,
         status: ListingStatus.completed,
+      );
+      await _persist();
+    }
+  }
+
+  @override
+  Future<void> extendListing(String listingId, Duration extra) async {
+    final idx = _listings.indexWhere((l) => l.id == listingId);
+    if (idx != -1) {
+      final current = _listings[idx];
+      final baseEnd = current.expiresAt.isAfter(DateTime.now())
+          ? current.expiresAt
+          : DateTime.now();
+      final newEnd = baseEnd.add(extra);
+      _listings[idx] = current.copyWith(
+        pickupEnd: newEnd,
+        expiresAt: newEnd,
+        status: current.remainingQty > 0
+            ? ListingStatus.available
+            : current.status,
       );
       await _persist();
     }
@@ -2366,6 +2387,26 @@ class SupabaseZadRepository implements ZadRepository {
     await _db
         .from('food_listings')
         .update({'remaining_qty': 0, 'status': 'completed'}).eq('id', listingId);
+  }
+
+  @override
+  Future<void> extendListing(String listingId, Duration extra) async {
+    final row = await _db
+        .from('food_listings')
+        .select('expires_at, remaining_qty')
+        .eq('id', listingId)
+        .single();
+    final existing =
+        DateTime.tryParse((row['expires_at'] ?? '').toString())?.toLocal() ??
+            DateTime.now();
+    final baseEnd = existing.isAfter(DateTime.now()) ? existing : DateTime.now();
+    final newEndUtc = baseEnd.add(extra).toUtc().toIso8601String();
+    final rem = (row['remaining_qty'] as num?)?.toInt() ?? 0;
+    await _db.from('food_listings').update({
+      'pickup_end': newEndUtc,
+      'expires_at': newEndUtc,
+      if (rem > 0) 'status': 'available',
+    }).eq('id', listingId);
   }
 
   @override

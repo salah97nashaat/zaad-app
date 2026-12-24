@@ -38,6 +38,8 @@ class AppController extends ChangeNotifier {
 
   double userLat = AppConfig.defaultLat;
   double userLng = AppConfig.defaultLng;
+  bool hasUserLocation = false;
+  bool locatingUser = false;
   bool busy = false;
 
   bool get isDemoMode => repo.isDemoMode;
@@ -120,6 +122,39 @@ class AppController extends ChangeNotifier {
   double distanceKm(double lat, double lng) {
     final meters = Geolocator.distanceBetween(userLat, userLng, lat, lng);
     return meters / 1000.0;
+  }
+
+  /// On-demand location enablement for any user (never called automatically at launch).
+  Future<bool> enableUserLocation() async {
+    if (locatingUser) return hasUserLocation;
+    locatingUser = true;
+    notifyListeners();
+    try {
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (!enabled) return false;
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.whileInUse ||
+          perm == LocationPermission.always) {
+        final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+          ),
+        ).timeout(const Duration(seconds: 10));
+        userLat = pos.latitude;
+        userLng = pos.longitude;
+        hasUserLocation = true;
+        return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    } finally {
+      locatingUser = false;
+      notifyListeners();
+    }
   }
 
   Future<void> completeOnboarding() async {
@@ -447,6 +482,14 @@ class AppController extends ChangeNotifier {
 
   Future<void> closeListing(String listingId) async {
     await repo.closeListing(listingId);
+    await refreshAll();
+  }
+
+  Future<void> extendListing(
+    String listingId, {
+    Duration extra = const Duration(hours: 1),
+  }) async {
+    await repo.extendListing(listingId, extra);
     await refreshAll();
   }
 

@@ -145,7 +145,7 @@ class DonorDashboardScreen extends StatelessWidget {
                       ),
                       onPressed: () => openAdminWhatsApp(context, controller),
                       icon: const Icon(Icons.chat_rounded, size: 18),
-                      label: const Text('تواصل عبر واتساب لاعتماد مطعمك'),
+                      label: Text(s.t('donor_whatsapp_approve_btn')),
                     ),
                   ],
                 ),
@@ -199,8 +199,14 @@ class DonorDashboardScreen extends StatelessWidget {
                 ),
               )
             else
-              ...myListings.map(
-                (l) => Card(
+              ...myListings.map((l) {
+                final pendingCount = controller.donorClaims
+                    .where((c) =>
+                        c.listingId == l.id &&
+                        c.status == ClaimStatus.pending &&
+                        c.pickupEnd.isAfter(DateTime.now()))
+                    .length;
+                return Card(
                   margin: const EdgeInsets.only(bottom: 10),
                   child: Padding(
                     padding: const EdgeInsets.all(14),
@@ -241,25 +247,109 @@ class DonorDashboardScreen extends StatelessWidget {
                             fontSize: 12.5,
                           ),
                         ),
+                        if (pendingCount > 0) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: ZadColors.accentLight,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.hourglass_bottom_rounded,
+                                    size: 16, color: ZadColors.accent),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    '$pendingCount ${s.t('pending_pickups_badge')}',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: ZadColors.primaryDark,
+                                    ),
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8),
+                                  ),
+                                  onPressed: onOpenScanner,
+                                  icon: const Icon(
+                                      Icons.qr_code_scanner_rounded,
+                                      size: 16),
+                                  label: Text(
+                                    s.t('open_qr_scanner_short'),
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                         if (l.isClaimable) ...[
                           const SizedBox(height: 10),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(double.infinity, 40),
-                              foregroundColor: ZadColors.danger,
-                              side: const BorderSide(color: ZadColors.danger),
-                            ),
-                            onPressed: () => controller.closeListing(l.id),
-                            icon: const Icon(Icons.check_circle_outline,
-                                size: 18),
-                            label: Text(s.t('close_listing')),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 40),
+                                    foregroundColor: ZadColors.primaryDark,
+                                    side: const BorderSide(
+                                        color: ZadColors.primary),
+                                  ),
+                                  onPressed: () async {
+                                    await controller.extendListing(l.id);
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                              s.t('extended_one_hour_ok')),
+                                          backgroundColor: ZadColors.success,
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(Icons.more_time_rounded,
+                                      size: 18),
+                                  label: Text(
+                                    s.t('extend_one_hour'),
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 40),
+                                    foregroundColor: ZadColors.danger,
+                                    side: const BorderSide(
+                                        color: ZadColors.danger),
+                                  ),
+                                  onPressed: () =>
+                                      controller.closeListing(l.id),
+                                  icon: const Icon(Icons.check_circle_outline,
+                                      size: 18),
+                                  label: Text(
+                                    s.t('close_listing'),
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ],
                     ),
                   ),
-                ),
-              ),
+                );
+              }),
           ],
         ),
       ),

@@ -22,46 +22,101 @@ class NearbyMapScreen extends StatefulWidget {
 }
 
 class _NearbyMapScreenState extends State<NearbyMapScreen> {
+  final _mapController = MapController();
   FoodListing? _selected;
+
+  Future<void> _locateMe(AppStrings s) async {
+    final ok = await widget.controller.enableUserLocation();
+    if (!mounted) return;
+    if (ok) {
+      _mapController.move(
+        LatLng(widget.controller.userLat, widget.controller.userLng),
+        14.5,
+      );
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.t('location_enabled_ok')),
+          backgroundColor: ZadColors.success,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(s.t('location_denied_msg')),
+          backgroundColor: ZadColors.accent,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     final active =
         widget.controller.listings.where((l) => l.isClaimable).toList();
+    final hasLoc = widget.controller.hasUserLocation;
     final center = LatLng(widget.controller.userLat, widget.controller.userLng);
 
     return Scaffold(
-      appBar: AppBar(title: Text(s.t('nav_map'))),
+      appBar: AppBar(
+        title: Text(s.t('nav_map')),
+        actions: [
+          TextButton.icon(
+            onPressed: widget.controller.locatingUser
+                ? null
+                : () => _locateMe(s),
+            icon: widget.controller.locatingUser
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    Icons.my_location_rounded,
+                    size: 18,
+                    color: hasLoc ? ZadColors.success : ZadColors.primary,
+                  ),
+            label: Text(
+              s.t('enable_my_location'),
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
       body: Stack(
         children: [
           FlutterMap(
+            mapController: _mapController,
             options: MapOptions(
-              initialCenter: active.isNotEmpty
-                  ? LatLng(active.first.lat, active.first.lng)
-                  : center,
+              initialCenter: hasLoc
+                  ? center
+                  : active.isNotEmpty
+                      ? LatLng(active.first.lat, active.first.lng)
+                      : center,
               initialZoom: 13.5,
               onTap: (_, _) => setState(() => _selected = null),
             ),
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.zad.app',
+                userAgentPackageName: 'com.zaad27.app',
               ),
               MarkerLayer(
                 markers: [
-                  Marker(
-                    point: center,
-                    width: 24,
-                    height: 24,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: ZadColors.info,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 3),
+                  if (hasLoc)
+                    Marker(
+                      point: center,
+                      width: 24,
+                      height: 24,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: ZadColors.info,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 3),
+                        ),
                       ),
                     ),
-                  ),
                   ...active.map(
                     (l) => Marker(
                       point: LatLng(l.lat, l.lng),

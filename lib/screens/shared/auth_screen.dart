@@ -31,6 +31,7 @@ class _AuthScreenState extends State<AuthScreen> {
   double? _restLat;
   double? _restLng;
   bool _detectingLoc = false;
+  bool _obscurePassword = true;
 
   Future<void> _detectRestaurantLocation() async {
     final s = AppStrings.of(context);
@@ -302,8 +303,9 @@ class _AuthScreenState extends State<AuthScreen> {
                               labelText: s.t('full_name'),
                               prefixIcon: const Icon(Icons.badge_outlined),
                             ),
-                            validator: (v) =>
-                                (v == null || v.trim().isEmpty) ? '*' : null,
+                            validator: (v) => (v == null || v.trim().isEmpty)
+                                ? s.t('err_required')
+                                : null,
                           ),
                           const SizedBox(height: 12),
                           if (_selectedRole == UserRole.donor) ...[
@@ -314,11 +316,17 @@ class _AuthScreenState extends State<AuthScreen> {
                                 prefixIcon:
                                     const Icon(Icons.restaurant_outlined),
                               ),
-                              validator: (v) =>
-                                  (v == null || v.trim().isEmpty) ? '*' : null,
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? s.t('err_required')
+                                  : null,
                             ),
                             const SizedBox(height: 10),
-                            OutlinedButton.icon(
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _restLat != null
+                                    ? ZadColors.success
+                                    : ZadColors.primaryDark,
+                              ),
                               onPressed: _detectingLoc
                                   ? null
                                   : _detectRestaurantLocation,
@@ -327,12 +335,18 @@ class _AuthScreenState extends State<AuthScreen> {
                                       width: 18,
                                       height: 18,
                                       child: CircularProgressIndicator(
-                                          strokeWidth: 2),
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
                                     )
-                                  : const Icon(Icons.my_location_rounded),
+                                  : Icon(_restLat != null
+                                      ? Icons.check_circle_rounded
+                                      : Icons.my_location_rounded),
                               label: Text(_detectingLoc
                                   ? s.t('detecting_location')
-                                  : s.t('detect_location')),
+                                  : _restLat != null
+                                      ? s.t('location_saved_badge')
+                                      : s.t('detect_restaurant_live_gps')),
                             ),
                             const SizedBox(height: 10),
                             TextFormField(
@@ -342,8 +356,9 @@ class _AuthScreenState extends State<AuthScreen> {
                                 prefixIcon:
                                     const Icon(Icons.location_city_outlined),
                               ),
-                              validator: (v) =>
-                                  (v == null || v.trim().isEmpty) ? '*' : null,
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? s.t('err_required')
+                                  : null,
                             ),
                             const SizedBox(height: 10),
                             TextFormField(
@@ -353,8 +368,9 @@ class _AuthScreenState extends State<AuthScreen> {
                                 labelText: s.t('restaurant_address'),
                                 prefixIcon: const Icon(Icons.place_outlined),
                               ),
-                              validator: (v) =>
-                                  (v == null || v.trim().isEmpty) ? '*' : null,
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? s.t('err_required')
+                                  : null,
                             ),
                             const SizedBox(height: 12),
                           ],
@@ -402,6 +418,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                 keyboardType: TextInputType.phone,
                                 decoration: InputDecoration(
                                   labelText: s.t('phone'),
+                                  hintText: '5XX XXX XX XX',
                                   prefixIcon:
                                       const Icon(Icons.phone_outlined),
                                 ),
@@ -412,7 +429,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   final digits =
                                       ascii.replaceAll(RegExp(r'[^0-9]'), '');
                                   if (digits.length < 7) {
-                                    return '7+';
+                                    return s.t('err_phone_short');
                                   }
                                   return null;
                                 },
@@ -423,15 +440,51 @@ class _AuthScreenState extends State<AuthScreen> {
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: _passwordCtrl,
-                          obscureText: true,
+                          obscureText: _obscurePassword,
                           decoration: InputDecoration(
                             labelText: s.t('password'),
                             prefixIcon: const Icon(Icons.lock_outline),
+                            suffixIcon: IconButton(
+                              onPressed: () => setState(
+                                () => _obscurePassword = !_obscurePassword,
+                              ),
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                            ),
                           ),
-                          validator: (v) =>
-                              (v == null || v.length < 6) ? '6+' : null,
+                          validator: (v) => (v == null || v.length < 6)
+                              ? s.t('err_password_short')
+                              : null,
                         ),
-                        const SizedBox(height: 18),
+                        if (!_isRegister)
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: TextButton(
+                              onPressed: () {
+                                final raw = _phoneCtrl.text.trim();
+                                final full = raw.isEmpty
+                                    ? ''
+                                    : normalizePhoneNumber(
+                                        raw,
+                                        countryCode: _countryCode,
+                                      );
+                                openAdminWhatsApp(
+                                  context,
+                                  widget.controller,
+                                  customMessage:
+                                      '${s.t('forgot_password_msg')} $full',
+                                );
+                              },
+                              child: Text(
+                                s.t('forgot_password'),
+                                style: const TextStyle(fontSize: 12.5),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 12),
                         ElevatedButton(
                           onPressed: widget.controller.busy ? null : _submit,
                           child: widget.controller.busy

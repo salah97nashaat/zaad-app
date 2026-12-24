@@ -41,12 +41,25 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
       return true;
     }).toList();
 
-    if (_filter == 'nearest') {
+    if (_filter == 'nearest' && widget.controller.hasUserLocation) {
       list.sort((a, b) => widget.controller
           .distanceKm(a.lat, a.lng)
           .compareTo(widget.controller.distanceKm(b.lat, b.lng)));
     }
     return list;
+  }
+
+  Future<void> _activateLocation(AppStrings s) async {
+    final ok = await widget.controller.enableUserLocation();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok ? s.t('location_enabled_ok') : s.t('location_denied_msg'),
+        ),
+        backgroundColor: ok ? ZadColors.success : ZadColors.accent,
+      ),
+    );
   }
 
   @override
@@ -98,6 +111,24 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
     final mapAndQuota = <Widget>[
       if (user != null) NotificationsBellButton(controller: widget.controller),
+      IconButton(
+        tooltip: s.t('my_location_tooltip'),
+        icon: widget.controller.locatingUser
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(
+                widget.controller.hasUserLocation
+                    ? Icons.my_location_rounded
+                    : Icons.location_searching_rounded,
+                color: widget.controller.hasUserLocation
+                    ? ZadColors.success
+                    : ZadColors.primary,
+              ),
+        onPressed: () => _activateLocation(s),
+      ),
       IconButton(
         tooltip: s.t('nav_map'),
         icon: const Icon(Icons.map_outlined, color: ZadColors.primary),
@@ -186,7 +217,13 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                       color: selected ? Colors.white : ZadColors.textPrimary,
                       fontWeight: FontWeight.w600,
                     ),
-                    onSelected: (_) => setState(() => _filter = key),
+                    onSelected: (_) async {
+                      setState(() => _filter = key);
+                      if (key == 'nearest' &&
+                          !widget.controller.hasUserLocation) {
+                        await _activateLocation(s);
+                      }
+                    },
                   );
                 },
               ),
@@ -210,8 +247,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
             else
               ...items.map((item) => _ListingCard(
                     listing: item,
-                    distanceKm:
-                        widget.controller.distanceKm(item.lat, item.lng),
+                    distanceKm: widget.controller.hasUserLocation
+                        ? widget.controller.distanceKm(item.lat, item.lng)
+                        : null,
                     onTap: () async {
                       final claimed = await Navigator.push<bool>(
                         context,
@@ -234,7 +272,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
 class _ListingCard extends StatelessWidget {
   final FoodListing listing;
-  final double distanceKm;
+  final double? distanceKm;
   final VoidCallback onTap;
 
   const _ListingCard({
@@ -361,17 +399,19 @@ class _ListingCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const Icon(Icons.near_me_outlined,
-                          size: 15, color: ZadColors.textSecondary),
-                      const SizedBox(width: 2),
-                      Text(
-                        '${distanceKm.toStringAsFixed(1)} ${s.t('km_away')}',
-                        style: const TextStyle(
-                          color: ZadColors.textSecondary,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
+                      if (distanceKm != null) ...[
+                        const Icon(Icons.near_me_outlined,
+                            size: 15, color: ZadColors.textSecondary),
+                        const SizedBox(width: 2),
+                        Text(
+                          '${distanceKm!.toStringAsFixed(1)} ${s.t('km_away')}',
+                          style: const TextStyle(
+                            color: ZadColors.textSecondary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ],
