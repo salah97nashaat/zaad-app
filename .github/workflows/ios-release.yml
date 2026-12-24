@@ -1,12 +1,15 @@
 name: Build & Upload Zaad iOS to App Store Connect
 
 on:
+  push:
+    tags:
+      - 'ios-v*'
   workflow_dispatch:
     inputs:
       build_number:
-        description: 'iOS Build Number (e.g. 1, 2, 3...)'
+        description: 'iOS Build Number (leave empty to auto-use pubspec.yaml +N)'
         required: false
-        default: '1'
+        default: ''
 
 jobs:
   build_and_upload_ios:
@@ -134,7 +137,12 @@ jobs:
 
       - name: Build Signed iOS IPA
         run: |
-          BUILD_NUM="${{ github.event.inputs.build_number || github.run_number }}"
+          PUBSPEC_BUILD=$(grep -E '^version:' pubspec.yaml | sed -E 's/.*\+([0-9]+).*/\1/' || true)
+          BUILD_NUM="${{ github.event.inputs.build_number }}"
+          if [ -z "$BUILD_NUM" ]; then
+            BUILD_NUM="${PUBSPEC_BUILD:-${{ github.run_number }}}"
+          fi
+          echo "Building iOS IPA with build number: $BUILD_NUM"
           flutter build ipa --release \
             --build-number="$BUILD_NUM" \
             --export-options-plist=ios/ExportOptions.plist
