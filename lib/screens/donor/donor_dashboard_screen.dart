@@ -118,19 +118,34 @@ class DonorDashboardScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: ZadColors.accent),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.hourglass_top_rounded,
-                        color: ZadColors.accent),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        s.t('donor_pending_banner'),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
+                    Row(
+                      children: [
+                        const Icon(Icons.hourglass_top_rounded,
+                            color: ZadColors.accent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            s.t('donor_pending_banner'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1D9E53),
+                        minimumSize: const Size.fromHeight(42),
                       ),
+                      onPressed: () => openAdminWhatsApp(context, controller),
+                      icon: const Icon(Icons.chat_rounded, size: 18),
+                      label: const Text('تواصل عبر واتساب لاعتماد مطعمك'),
                     ),
                   ],
                 ),

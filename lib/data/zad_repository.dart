@@ -1167,7 +1167,6 @@ class LocalDemoZadRepository implements ZadRepository {
   }) async {
     _cleanupExpired();
     final user = _users.firstWhere((u) => u.id == userId);
-    if (!user.phoneVerified) throw ZadException('PHONE_NOT_VERIFIED');
     if (user.isBanned) throw ZadException('USER_BANNED');
     if (user.isSuspended) throw ZadException('USER_SUSPENDED');
 

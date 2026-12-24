@@ -212,8 +212,77 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          if (user.role == UserRole.beneficiary ||
-              (user.role == UserRole.proxy && !user.isVerified))
+          if (user.role == UserRole.proxy && !user.isVerified)
+            Card(
+              color: ZadColors.accentLight,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: ZadColors.accent),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.warning_amber_rounded,
+                            color: ZadColors.accent, size: 26),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'ملفك ناقص — حساب وسيط الخير غير موثّق بعد',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                              color: ZadColors.primaryDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'لتوثيق حسابك كوسيط / فاعل خير ورفع رصيدك إلى 70 حصة أسبوعياً، تواصل معنا عبر واتساب للتحقق من بياناتك وتفعيل الحساب.',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: ZadColors.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1D9E53),
+                      ),
+                      onPressed: () =>
+                          openAdminWhatsApp(context, widget.controller),
+                      icon: const Icon(Icons.chat_rounded, size: 18),
+                      label: const Text('توثيق الحساب عبر واتساب'),
+                    ),
+                    const SizedBox(height: 6),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ProxyVerificationScreen(
+                                controller: widget.controller),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.edit_note_rounded, size: 18),
+                      label: Text(
+                        user.proxyApplicationPending
+                            ? s.t('proxy_pending_badge')
+                            : s.t('proxy_verify_title'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (user.role == UserRole.beneficiary)
             Card(
               color: ZadColors.accentLight,
               child: ListTile(

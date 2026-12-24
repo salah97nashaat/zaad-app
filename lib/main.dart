@@ -9,7 +9,6 @@ import 'screens/beneficiary/beneficiary_shell.dart';
 import 'screens/donor/donor_shell.dart';
 import 'screens/shared/auth_screen.dart';
 import 'screens/shared/onboarding_screen.dart';
-import 'screens/shared/phone_verification_screen.dart';
 import 'screens/shared/safety_consent_screen.dart';
 import 'screens/shared/splash_screen.dart';
 import 'state/app_controller.dart';
@@ -68,9 +67,6 @@ class ZadApp extends StatelessWidget {
     final user = controller.currentUser;
     if (user == null) {
       return AuthScreen(controller: controller);
-    }
-    if (!user.phoneVerified && user.role != UserRole.admin) {
-      return PhoneVerificationScreen(controller: controller);
     }
     if (!user.safetyAccepted) {
       return SafetyConsentScreen(controller: controller);

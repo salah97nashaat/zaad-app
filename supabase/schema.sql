@@ -180,7 +180,6 @@ BEGIN
 
   SELECT * INTO v_profile FROM public.profiles WHERE id = v_user_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'PROFILE_NOT_FOUND'; END IF;
-  IF NOT v_profile.phone_verified THEN RAISE EXCEPTION 'PHONE_NOT_VERIFIED'; END IF;
   IF v_profile.is_banned THEN RAISE EXCEPTION 'USER_BANNED'; END IF;
   IF v_profile.suspended_until IS NOT NULL AND v_profile.suspended_until > NOW() THEN
     RAISE EXCEPTION 'USER_SUSPENDED';

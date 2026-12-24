@@ -113,34 +113,8 @@ class AppController extends ChangeNotifier {
     } catch (_) {
       currentUser = null;
     }
-    _tryFetchLocation();
     initialized = true;
     notifyListeners();
-  }
-
-  Future<void> _tryFetchLocation() async {
-    try {
-      final enabled = await Geolocator.isLocationServiceEnabled();
-      if (!enabled) return;
-      var perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
-      }
-      if (perm == LocationPermission.always ||
-          perm == LocationPermission.whileInUse) {
-        final pos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.medium,
-            timeLimit: Duration(seconds: 6),
-          ),
-        );
-        userLat = pos.latitude;
-        userLng = pos.longitude;
-        notifyListeners();
-      }
-    } catch (_) {
-      // Fallback gracefully to default coordinates
-    }
   }
 
   double distanceKm(double lat, double lng) {

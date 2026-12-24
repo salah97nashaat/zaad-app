@@ -237,15 +237,13 @@ void main() {
     expect(newUser.phoneVerificationCode.length, 6);
     expect(newUser.weeklyQuota, 7);
 
-    // Unverified phone cannot claim
-    expect(
-      () => repo.claimListing(
-        userId: newUser.id,
-        listingId: 'list-1',
-        qty: 1,
-      ),
-      throwsA(isA<ZadException>()),
+    // Newly registered beneficiary can claim immediately without WhatsApp gate!
+    final firstClaim = await repo.claimListing(
+      userId: newUser.id,
+      listingId: 'list-1',
+      qty: 1,
     );
+    expect(firstClaim.qtyClaimed, 1);
 
     // Duplicate phone registration is blocked
     expect(
@@ -258,19 +256,12 @@ void main() {
       throwsA(isA<ZadException>()),
     );
 
-    // Admin verifies phone & account -> unlocks claiming!
+    // Admin verifies account -> grants verified badge
     await repo.setUserVerified(newUser.id, true);
     final verified =
         (await repo.getAllUsers()).firstWhere((u) => u.id == newUser.id);
     expect(verified.isVerified, true);
     expect(verified.phoneVerified, true);
-
-    final claim = await repo.claimListing(
-      userId: newUser.id,
-      listingId: 'list-1',
-      qty: 1,
-    );
-    expect(claim.qtyClaimed, 1);
 
     // Changing phone resets verification and generates a new code
     final changed = await repo.updatePhoneNumber(
