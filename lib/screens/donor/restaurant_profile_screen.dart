@@ -262,6 +262,25 @@ class _RestaurantProfileScreenState extends State<RestaurantProfileScreen> {
             child: Column(
               children: [
                 ListTile(
+                  leading: const Icon(Icons.share_rounded,
+                      color: ZadColors.primary),
+                  title: Text(
+                    s.t('share_app_title'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    s.t('share_app_sub'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: ZadColors.textSecondary,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded,
+                      color: ZadColors.primary),
+                  onTap: () => openShareAppSheet(context),
+                ),
+                const Divider(height: 1),
+                ListTile(
                   leading: const Icon(Icons.chat_rounded,
                       color: Color(0xFF1D9E53)),
                   title: Text(

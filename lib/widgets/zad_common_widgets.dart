@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/config/app_config.dart';
 import '../core/l10n/app_strings.dart';
@@ -297,6 +298,80 @@ Future<void> openAdminWhatsApp(
       SnackBar(content: Text('WhatsApp: +$adminWa')),
     );
   }
+}
+
+Future<void> openShareAppSheet(BuildContext context) async {
+  final s = AppStrings.of(context);
+  final msg = s.t('share_app_message');
+  await showModalBottomSheet<void>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.share_rounded, color: ZadColors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    s.t('share_app_title'),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              s.t('share_app_sub'),
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: ZadColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1D9E53),
+              ),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final uri = Uri.parse(
+                  'https://wa.me/?text=${Uri.encodeComponent(msg)}',
+                );
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              },
+              icon: const Icon(Icons.chat_rounded),
+              label: Text(s.t('share_meal_whatsapp')),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: msg));
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(s.t('share_app_copied')),
+                      backgroundColor: ZadColors.success,
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.copy_rounded),
+              label: Text(s.t('copy_share_text')),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// Reusable live notification bell button with unread badge & sheet for all roles.

@@ -162,6 +162,11 @@ abstract class ZadRepository {
 
   Future<List<ZadNotification>> getNotifications(String userId);
   Future<void> markNotificationsRead(String userId);
+  Future<void> sendBroadcastNotification({
+    required List<String> roles,
+    required String title,
+    required String body,
+  });
   void subscribeNotifications(
     String userId,
     void Function(ZadNotification n) onNew,
@@ -1745,6 +1750,31 @@ class LocalDemoZadRepository implements ZadRepository {
   }
 
   @override
+  Future<void> sendBroadcastNotification({
+    required List<String> roles,
+    required String title,
+    required String body,
+  }) async {
+    final now = DateTime.now();
+    for (final u in _users) {
+      if (!u.isBanned && roles.contains(u.role.name)) {
+        _notifications.insert(
+          0,
+          ZadNotification(
+            id: 'bc-${now.millisecondsSinceEpoch}-${u.id}',
+            userId: u.id,
+            title: title,
+            body: body,
+            type: 'broadcast',
+            createdAt: now,
+          ),
+        );
+      }
+    }
+    await _persist();
+  }
+
+  @override
   void subscribeNotifications(
     String userId,
     void Function(ZadNotification n) onNew,
@@ -2830,6 +2860,25 @@ class SupabaseZadRepository implements ZadRepository {
     await _db
         .from('notifications')
         .update({'is_read': true}).eq('user_id', userId);
+  }
+
+  @override
+  Future<void> sendBroadcastNotification({
+    required List<String> roles,
+    required String title,
+    required String body,
+  }) async {
+    await _db.rpc('broadcast_notification', params: {
+      'p_roles': roles,
+      'p_title': title,
+      'p_body': body,
+      'p_type': 'broadcast',
+    });
+    TelegramNotifier.notify(
+      event: 'admin_broadcast',
+      title: '📢 تنبيه جماعي تم إرساله',
+      message: '👥 الفئة: ${roles.join(', ')}\n📌 $title\n📝 $body',
+    );
   }
 
   @override

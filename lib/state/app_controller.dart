@@ -586,6 +586,19 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> sendBroadcastNotification({
+    required List<String> roles,
+    required String title,
+    required String body,
+  }) async {
+    await repo.sendBroadcastNotification(
+      roles: roles,
+      title: title,
+      body: body,
+    );
+    await refreshAll();
+  }
+
   Future<void> resolveReport(String reportId) async {
     await repo.updateReportStatus(reportId, ReportStatus.resolved);
     await refreshAll();

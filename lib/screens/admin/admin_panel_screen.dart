@@ -22,6 +22,10 @@ class AdminPanelScreen extends StatefulWidget {
 
 class _AdminPanelScreenState extends State<AdminPanelScreen> {
   final _adminWaCtrl = TextEditingController();
+  final _bcTitleCtrl = TextEditingController();
+  final _bcBodyCtrl = TextEditingController();
+  String _bcTarget = 'all'; // all | beneficiaries | donors
+  bool _sendingBroadcast = false;
 
   String _auditSearch = '';
   String _auditStatusFilter = 'all';
@@ -42,6 +46,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   @override
   void dispose() {
     _adminWaCtrl.dispose();
+    _bcTitleCtrl.dispose();
+    _bcBodyCtrl.dispose();
     super.dispose();
   }
 
@@ -304,6 +310,158 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                   );
                                 },
                                 child: Text(s.t('save_changes')),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(Icons.campaign_rounded,
+                                      color: ZadColors.primary),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      s.t('admin_broadcast_title'),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                s.t('admin_broadcast_sub'),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: ZadColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  ChoiceChip(
+                                    label: Text(s.t('broadcast_target_all')),
+                                    selected: _bcTarget == 'all',
+                                    onSelected: (_) =>
+                                        setState(() => _bcTarget = 'all'),
+                                  ),
+                                  ChoiceChip(
+                                    label: Text(
+                                        s.t('broadcast_target_beneficiaries')),
+                                    selected: _bcTarget == 'beneficiaries',
+                                    onSelected: (_) => setState(
+                                        () => _bcTarget = 'beneficiaries'),
+                                  ),
+                                  ChoiceChip(
+                                    label:
+                                        Text(s.t('broadcast_target_donors')),
+                                    selected: _bcTarget == 'donors',
+                                    onSelected: (_) =>
+                                        setState(() => _bcTarget = 'donors'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: _bcTitleCtrl,
+                                decoration: InputDecoration(
+                                  labelText: s.t('broadcast_title_hint'),
+                                  prefixIcon: const Icon(Icons.title_rounded),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: _bcBodyCtrl,
+                                maxLines: 3,
+                                decoration: InputDecoration(
+                                  labelText: s.t('broadcast_body_hint'),
+                                  prefixIcon:
+                                      const Icon(Icons.message_outlined),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              ElevatedButton.icon(
+                                onPressed: _sendingBroadcast
+                                    ? null
+                                    : () async {
+                                        final title = _bcTitleCtrl.text.trim();
+                                        final body = _bcBodyCtrl.text.trim();
+                                        if (title.isEmpty || body.isEmpty) {
+                                          return;
+                                        }
+                                        final roles = switch (_bcTarget) {
+                                          'beneficiaries' => [
+                                              'beneficiary',
+                                              'proxy',
+                                            ],
+                                          'donors' => ['donor'],
+                                          _ => [
+                                              'beneficiary',
+                                              'proxy',
+                                              'donor',
+                                            ],
+                                        };
+                                        setState(
+                                            () => _sendingBroadcast = true);
+                                        try {
+                                          await widget.controller
+                                              .sendBroadcastNotification(
+                                            roles: roles,
+                                            title: title,
+                                            body: body,
+                                          );
+                                          _bcTitleCtrl.clear();
+                                          _bcBodyCtrl.clear();
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                  s.t('broadcast_sent_ok')),
+                                              backgroundColor:
+                                                  ZadColors.success,
+                                            ),
+                                          );
+                                        } catch (e) {
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content:
+                                                  Text(friendlyError(e, s)),
+                                              backgroundColor: ZadColors.danger,
+                                            ),
+                                          );
+                                        } finally {
+                                          if (mounted) {
+                                            setState(() =>
+                                                _sendingBroadcast = false);
+                                          }
+                                        }
+                                      },
+                                icon: _sendingBroadcast
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(Icons.send_rounded),
+                                label: Text(s.t('broadcast_send_btn')),
                               ),
                             ],
                           ),
