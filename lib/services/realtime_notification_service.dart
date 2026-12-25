@@ -29,6 +29,16 @@ class RealtimeNotificationService {
       final androidImpl = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
       await androidImpl?.requestNotificationsPermission();
+      await androidImpl?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          'zad_user_live',
+          'إشعارات زاد اللحظية',
+          description: 'Real-time alerts for food surplus, claims & broadcasts',
+          importance: Importance.max,
+          playSound: true,
+          enableVibration: true,
+        ),
+      );
       _initialized = true;
     } catch (_) {
       // Safe fallback in headless test environments

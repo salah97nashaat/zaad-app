@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../core/config/app_config.dart';
 import '../models/zad_models.dart';
+import '../services/push_notification_service.dart';
 import '../services/realtime_notification_service.dart';
 import '../services/telegram_notifier.dart';
 
@@ -2403,11 +2404,22 @@ class SupabaseZadRepository implements ZadRepository {
       message:
           '🏪 ${created.restaurantName}\n🥘 ${created.title}\n📦 الكمية: ${created.quantity} (${created.unit})\n🏷️ النوع: ${created.type == ListingType.suspended ? "وجبة معلّقة" : "تبرع مجاني"}',
     );
+    final districtText = created.restaurantDistrict.trim().isNotEmpty
+        ? ' (${created.restaurantDistrict.trim()})'
+        : '';
+    final alertBody =
+        '${created.restaurantName}$districtText — ${created.title} (${created.quantity})';
     _broadcastNotif(
       ['beneficiary', 'proxy', 'admin'],
       'وجبة جديدة متاحة الآن 🍽️',
-      '${created.restaurantName} نشر: ${created.title} (${created.quantity})',
+      alertBody,
       'new_listing',
+    );
+    PushNotificationService.sendRolePush(
+      roles: ['beneficiary', 'proxy'],
+      title: 'وجبة جديدة متاحة الآن 🍽️',
+      body: alertBody,
+      event: 'new_listing',
     );
     return created;
   }
@@ -2874,6 +2886,12 @@ class SupabaseZadRepository implements ZadRepository {
       'p_body': body,
       'p_type': 'broadcast',
     });
+    PushNotificationService.sendRolePush(
+      roles: roles,
+      title: title,
+      body: body,
+      event: 'admin_broadcast',
+    );
     TelegramNotifier.notify(
       event: 'admin_broadcast',
       title: '📢 تنبيه جماعي تم إرساله',

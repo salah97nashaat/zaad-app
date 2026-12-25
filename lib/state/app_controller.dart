@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/config/app_config.dart';
 import '../data/zad_repository.dart';
 import '../models/zad_models.dart';
+import '../services/push_notification_service.dart';
 import '../services/realtime_notification_service.dart';
 
 class AppController extends ChangeNotifier {
@@ -93,12 +94,19 @@ class AppController extends ChangeNotifier {
         body: n.body,
         isAdminAlert: u.role == UserRole.admin,
       );
+      if (n.type == 'new_listing') {
+        refreshAll();
+      }
       notifyListeners();
     });
   }
 
   Future<void> bootstrap() async {
     await _safe(() => RealtimeNotificationService.init(), null);
+    await _safe(
+      () => PushNotificationService.init(onIncomingPush: () => refreshAll()),
+      null,
+    );
     await _safe(() => repo.init(), null);
     final prefs = await SharedPreferences.getInstance();
     onboardingDone = prefs.getBool(_kOnboardingKey) ?? false;
@@ -111,6 +119,9 @@ class AppController extends ChangeNotifier {
         languageCode = currentUser!.language;
         await refreshAll();
         _bindLiveNotifications();
+        PushNotificationService.syncRoleTopics(currentUser!.role);
+      } else {
+        PushNotificationService.syncRoleTopics(null);
       }
     } catch (_) {
       currentUser = null;
@@ -197,6 +208,7 @@ class AppController extends ChangeNotifier {
       currentUser = await repo.login(email: email, password: password);
       await refreshAll();
       _bindLiveNotifications();
+      PushNotificationService.syncRoleTopics(currentUser?.role);
     } finally {
       busy = false;
       notifyListeners();
@@ -233,6 +245,7 @@ class AppController extends ChangeNotifier {
       );
       await refreshAll();
       _bindLiveNotifications();
+      PushNotificationService.syncRoleTopics(currentUser?.role);
     } finally {
       busy = false;
       notifyListeners();
@@ -245,12 +258,14 @@ class AppController extends ChangeNotifier {
     onboardingDone = true;
     await refreshAll();
     _bindLiveNotifications();
+    PushNotificationService.syncRoleTopics(currentUser?.role);
     notifyListeners();
   }
 
   Future<void> logout() async {
     repo.unsubscribeNotifications();
     await repo.logout();
+    PushNotificationService.syncRoleTopics(null);
     isGuest = false;
     currentUser = null;
     donorRestaurant = null;
@@ -263,6 +278,7 @@ class AppController extends ChangeNotifier {
     if (currentUser == null) return;
     repo.unsubscribeNotifications();
     await repo.deleteAccount(currentUser!.id);
+    PushNotificationService.syncRoleTopics(null);
     isGuest = false;
     currentUser = null;
     donorRestaurant = null;

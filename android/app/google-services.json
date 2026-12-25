@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "733736139725",
+    "project_id": "zaad-app-f8a89",
+    "storage_bucket": "zaad-app-f8a89.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:733736139725:android:e2a0863da6148e05c8a284",
+        "android_client_info": {
+          "package_name": "com.zaad27.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCasujz_prmkibIwQsh714HzX_Si9SfJBA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
